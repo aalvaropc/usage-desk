@@ -1,0 +1,70 @@
+package quota
+
+import (
+	"cmp"
+	"slices"
+	"time"
+)
+
+const expiringWithin = 12 * time.Hour
+
+type Advice struct {
+	Source   Source
+	Window   Window
+	Expiring bool
+	Score    float64
+}
+
+type ModelAlert struct {
+	Source Source
+	Window Window
+}
+
+type Summary struct {
+	Ranking []Advice
+	Avoid   []Source
+	Models  []ModelAlert
+}
+
+func Summarize(sources []Source, now time.Time) Summary {
+	var out Summary
+	for _, s := range sources {
+		if !s.Live() {
+			continue
+		}
+		if s.State() >= StateCritical {
+			out.Avoid = append(out.Avoid, s)
+		} else if w, ok := s.Longest(); ok {
+			out.Ranking = append(out.Ranking, advise(s, w, now))
+		}
+		for _, w := range s.Windows {
+			if w.Model != "" && StateFor(w.Left()) > StateAvailable {
+				out.Models = append(out.Models, ModelAlert{Source: s, Window: w})
+			}
+		}
+	}
+	slices.SortStableFunc(out.Ranking, compareAdvice)
+	return out
+}
+
+func advise(s Source, w Window, now time.Time) Advice {
+	return Advice{
+		Source:   s,
+		Window:   w,
+		Expiring: w.Duration > expiringWithin && !w.ResetsAt.IsZero() && w.ResetsAt.Sub(now) < expiringWithin,
+		Score:    w.Left() - fullPercent*w.remainingShare(now),
+	}
+}
+
+func compareAdvice(a, b Advice) int {
+	if a.Expiring != b.Expiring {
+		if a.Expiring {
+			return -1
+		}
+		return 1
+	}
+	if c := cmp.Compare(a.Source.State(), b.Source.State()); c != 0 {
+		return c
+	}
+	return cmp.Compare(b.Score, a.Score)
+}

@@ -1,0 +1,51 @@
+version: "2"
+linters:
+  default: none
+  enable:
+    - contextcheck
+    - copyloopvar
+    - dupl
+    - errcheck
+    - errorlint
+    - exhaustive
+    - funlen
+    - gocognit
+    - gocritic
+    - gocyclo
+    - gosec
+    - govet
+    - ineffassign
+    - nestif
+    - noctx
+    - prealloc
+    - rowserrcheck
+    - sqlclosecheck
+    - staticcheck
+    - unconvert
+    - unparam
+    - unused
+  settings:
+    errcheck:
+      exclude-functions:
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+        - (*os.File).Close
+        - (*database/sql.DB).Close
+        - (*database/sql.Rows).Close
+    exhaustive:
+      default-signifies-exhaustive: true
+    funlen:
+      lines: 50
+    gosec:
+      excludes: [G101, G104, G204, G304]
+    gocyclo:
+      min-complexity: 12
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters: [gosec, funlen, dupl, prealloc]
+formatters:
+  enable:
+    - gofumpt
+    - goimports
