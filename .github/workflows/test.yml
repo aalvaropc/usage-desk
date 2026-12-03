@@ -7,6 +7,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     strategy:
@@ -19,6 +23,14 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: Check Go formatting
+        shell: bash
+        run: |
+          usage_unformatted=$(gofmt -l cmd internal)
+          if [ -n "$usage_unformatted" ]; then
+            printf 'Run gofmt on these files:\n%s\n' "$usage_unformatted"
+            exit 1
+          fi
       - run: go test ./...
       - run: go vet ./...
       - run: go build ./cmd/usage

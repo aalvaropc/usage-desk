@@ -2,6 +2,8 @@
 
 One command to see how much of your Claude, Codex and Antigravity subscriptions is left, and which quota to use before it resets. Supports Linux, macOS and Windows. Output defaults to English; Spanish is available as a saved preference.
 
+[Commands](#usage) · [Language](#language) · [Suggestions](#suggestions) · [Contributing](CONTRIBUTING.md)
+
 ## Install
 
 Requires Go 1.26 and the CLIs you want to track (`claude`, `codex`, `agy`), already signed in and available on `PATH`.
@@ -68,7 +70,7 @@ The saved preference applies to reports, suggestions, help, dates and applicatio
 
 - **Use soon:** at least 25% of the weekly limit remains and it resets within 48 hours.
 - **Use more:** at least a quarter of the weekly cycle has elapsed, but usage is at most half the proportional budget. A newly reset week does not trigger this suggestion.
-- **Spread usage:** another subscription has less than 25% left or its average pace would exhaust a limit before reset. The suggested alternative must have at least 25% left in every general limit and no limit running at an unsustainable pace.
+- **Spread usage:** another subscription has less than 25% left or its average pace is more than 10% above the proportional budget. The suggested alternative must have at least 25% left in every general limit, with no general limit above that pace threshold.
 
 Suggestions use each subscription's own limit percentages and cycle dates; they do not equate token counts or quota sizes across providers. Pace is an average since the current cycle began, not a measurement of recent activity. JSON reports expose the same decisions in `suggestions` with stable English reason codes.
 
@@ -96,6 +98,8 @@ go vet ./...
 ```
 
 CI runs tests and builds on Linux, macOS and Windows. POSIX shell provider fixtures run on Linux/macOS; native subprocess and Windows batch-launcher tests cover Windows execution.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development conventions, PR expectations and reporting guidelines. [AGENTS.md](AGENTS.md) contains instructions for coding agents. The [repository settings guide](docs/repository-settings.md) records merge settings, the intended rules for `main` and how to verify enforcement.
 
 ## Notes
 

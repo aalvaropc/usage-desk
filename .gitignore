@@ -1,4 +1,6 @@
 /usage
+/usage.exe
 /dist/
 *.test
+*.test.exe
 *.out

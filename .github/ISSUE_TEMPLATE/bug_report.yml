@@ -1,0 +1,63 @@
+name: Bug report
+description: Report incorrect quota data, CLI output or platform behavior.
+title: "bug: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Include a small reproduction and redact private information. Never attach credential files, access tokens or raw session transcripts.
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Linux
+        - macOS
+        - Windows (native)
+        - Windows (WSL)
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: revision
+    attributes:
+      label: Installation and revision
+      description: Describe how usage was installed and the revision if known.
+      placeholder: "Built from checkout; git rev-parse --short HEAD: ..."
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected source or area
+      multiple: true
+      options:
+        - Claude
+        - Codex
+        - Antigravity
+        - Suggestions
+        - Language or output
+        - Installation or paths
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Include the command, relevant flags and provider CLI version if known.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Redacted diagnostics (optional)
+      description: Share existing output if useful. Remove account identifiers, usernames, personal paths and conversation details. No extra live provider query is required to file a report.
+      render: text
