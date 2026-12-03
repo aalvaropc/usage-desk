@@ -2,7 +2,6 @@ package render
 
 import (
 	"cmp"
-	"fmt"
 	"io"
 
 	"github.com/aalvaropc/usage-desk/internal/quota"
@@ -18,24 +17,24 @@ const (
 func (t Text) Doctor(w io.Writer, r report.Doctor) error {
 	p := t.page()
 	for _, tool := range r.Tools {
-		p.line(cell(tool.Name, toolWidth), clean(cmp.Or(tool.Path, "no está instalado")))
+		p.line(cell(tool.Name, toolWidth), clean(cmp.Or(tool.Path, p.tr("no está instalado"))))
 	}
 	for _, place := range r.Locations {
-		p.line(cell(place.Name, toolWidth), clean(place.Path))
+		p.line(cell(p.tr(place.Name), toolWidth), clean(place.Path))
 	}
 	p.line()
 	for _, s := range r.Limits.Sources {
-		p.line(cell(s.Name, sourceWidth), cell(doctorStatus(s), statusWidth), fmt.Sprintf("%d límites  ", len(s.Windows)), clean(s.Message))
+		p.line(cell(s.Name, sourceWidth), cell(p.doctorStatus(s), statusWidth), p.format("%d límites  ", len(s.Windows)), clean(p.sourceMessage(s)))
 	}
 	return p.flush(w)
 }
 
-func doctorStatus(s quota.Source) string {
+func (p locale) doctorStatus(s quota.Source) string {
 	switch {
 	case s.Stale:
-		return "dato antiguo"
+		return p.tr("dato antiguo")
 	case s.Status == quota.StatusOK:
 		return "ok"
 	}
-	return statusNames[s.Status]
+	return p.tr(statusNames[s.Status])
 }

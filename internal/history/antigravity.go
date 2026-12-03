@@ -4,17 +4,15 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"io/fs"
+	_ "modernc.org/sqlite"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
-	_ "modernc.org/sqlite"
-
+	"github.com/aalvaropc/usage-desk/internal/i18n"
 	"github.com/aalvaropc/usage-desk/internal/quota"
 )
 
@@ -30,7 +28,7 @@ const (
 	stampSeconds    = 1
 )
 
-var errFormat = errors.New("formato no reconocido")
+var errFormat = i18n.Errorf("formato no reconocido")
 
 type Antigravity struct {
 	Root string
@@ -44,7 +42,7 @@ func (a Antigravity) Vendor() quota.Vendor {
 func (a Antigravity) Read(ctx context.Context, since time.Time) (Activity, error) {
 	paths, err := filepath.Glob(filepath.Join(a.Root, "conversations", "*.db"))
 	if err != nil {
-		return Activity{}, fmt.Errorf("buscar conversaciones: %w", err)
+		return Activity{}, i18n.Errorf("buscar conversaciones: %w", err)
 	}
 	folders := workspaces(ctx, filepath.Join(a.Root, "conversation_summaries.db"))
 	var out Activity
@@ -55,7 +53,7 @@ func (a Antigravity) Read(ctx context.Context, since time.Time) (Activity, error
 		id := strings.TrimSuffix(filepath.Base(path), ".db")
 		conversation, err := readConversation(ctx, path, since, projectName(folders[id], a.Home))
 		if ctx.Err() != nil {
-			return Activity{}, fmt.Errorf("lectura cancelada: %w", ctx.Err())
+			return Activity{}, i18n.Errorf("lectura cancelada: %w", ctx.Err())
 		}
 		if err != nil {
 			out.Unreadable++
@@ -89,7 +87,7 @@ func openReadOnly(path string) (*sql.DB, error) {
 	u := url.URL{Scheme: "file", Opaque: (&url.URL{Path: path}).EscapedPath(), RawQuery: query}
 	db, err := sql.Open("sqlite", u.String())
 	if err != nil {
-		return nil, fmt.Errorf("abrir %s: %w", path, err)
+		return nil, i18n.Errorf("abrir %s: %w", path, err)
 	}
 	return db, nil
 }
@@ -127,7 +125,15 @@ func firstFolder(raw string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	return u.Path, true
+	folder := u.Path
+	// Windows file URIs have a slash before the drive letter.
+	if len(folder) >= 3 && folder[0] == '/' && folder[2] == ':' {
+		folder = folder[1:]
+	}
+	if u.Host != "" && u.Host != "localhost" {
+		folder = "//" + u.Host + folder
+	}
+	return folder, true
 }
 
 func readConversation(ctx context.Context, path string, since time.Time, project string) (Activity, error) {
@@ -235,16 +241,16 @@ type scanner func(dest ...any) error
 func eachRow(ctx context.Context, db *sql.DB, query string, visit func(scanner) error) error {
 	rows, err := db.QueryContext(ctx, query)
 	if err != nil {
-		return fmt.Errorf("consultar: %w", err)
+		return i18n.Errorf("consultar: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
 		if err := visit(rows.Scan); err != nil {
-			return fmt.Errorf("leer fila: %w", err)
+			return i18n.Errorf("leer fila: %w", err)
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return fmt.Errorf("recorrer filas: %w", err)
+		return i18n.Errorf("recorrer filas: %w", err)
 	}
 	return nil
 }

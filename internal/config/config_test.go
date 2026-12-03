@@ -17,8 +17,9 @@ func TestLoadDefaultsToMainClaudeAccount(t *testing.T) {
 
 func TestAddedAccountSurvivesSaveAndLoad(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "cfg", "config.json")
-	next, added, err := Default().WithAccount("trabajo", "/home/u")
-	if err != nil || added.Dir != "/home/u/.claude-trabajo" {
+	home := t.TempDir()
+	next, added, err := Default().WithAccount("trabajo", home)
+	if err != nil || added.Dir != filepath.Join(home, ".claude-trabajo") {
 		t.Fatalf("added = %+v err = %v", added, err)
 	}
 	if err := next.Save(path); err != nil {
@@ -32,7 +33,7 @@ func TestAddedAccountSurvivesSaveAndLoad(t *testing.T) {
 
 func TestAddingAnAccountDoesNotChangeTheOriginal(t *testing.T) {
 	c := Default()
-	if _, _, err := c.WithAccount("trabajo", "/home/u"); err != nil || len(c.Claude) != 1 {
+	if _, _, err := c.WithAccount("trabajo", t.TempDir()); err != nil || len(c.Claude) != 1 {
 		t.Fatalf("config = %+v err = %v", c, err)
 	}
 }

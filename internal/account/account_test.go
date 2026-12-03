@@ -29,8 +29,15 @@ func TestCommandCanBePastedInAShell(t *testing.T) {
 		"/home/o'k/.c": `CLAUDE_CONFIG_DIR='/home/o'\''k/.c' claude`,
 	}
 	for dir, want := range cases {
-		if got := (Account{Dir: dir}).Command(); got != want {
+		if got := (Account{Dir: dir}).commandForOS("linux"); got != want {
 			t.Errorf("Command(%q) = %q, want %q", dir, got, want)
 		}
+	}
+}
+
+func TestWindowsAccountInstructionsUsePowerShellQuoting(t *testing.T) {
+	a := Account{Dir: `C:\Users\O'Brien\Claude account`}
+	if got := a.commandForOS("windows"); got != `& { $usagePreviousClaudeConfig = $env:CLAUDE_CONFIG_DIR; try { $env:CLAUDE_CONFIG_DIR='C:\Users\O''Brien\Claude account'; claude } finally { $env:CLAUDE_CONFIG_DIR = $usagePreviousClaudeConfig } }` {
+		t.Fatal(got)
 	}
 }

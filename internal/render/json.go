@@ -2,7 +2,7 @@ package render
 
 import (
 	"encoding/json"
-	"fmt"
+	"github.com/aalvaropc/usage-desk/internal/i18n"
 	"io"
 	"time"
 
@@ -60,12 +60,23 @@ type alertDTO struct {
 }
 
 type limitsDTO struct {
-	Version   int         `json:"version"`
-	Generated time.Time   `json:"generated_at"`
-	Sources   []sourceDTO `json:"sources"`
-	Ranking   []adviceDTO `json:"ranking"`
-	Avoid     []alertDTO  `json:"avoid"`
-	Models    []alertDTO  `json:"model_alerts"`
+	Version     int             `json:"version"`
+	Generated   time.Time       `json:"generated_at"`
+	Sources     []sourceDTO     `json:"sources"`
+	Ranking     []adviceDTO     `json:"ranking"`
+	Avoid       []alertDTO      `json:"avoid"`
+	Models      []alertDTO      `json:"model_alerts"`
+	Suggestions []suggestionDTO `json:"suggestions"`
+}
+
+type suggestionDTO struct {
+	Reason   quota.SuggestionReason `json:"reason"`
+	Source   string                 `json:"source_id"`
+	Key      string                 `json:"window"`
+	Left     float64                `json:"left_percent"`
+	ResetsAt time.Time              `json:"resets_at,omitzero"`
+	From     string                 `json:"from_source_id,omitempty"`
+	FromKey  string                 `json:"from_window,omitempty"`
 }
 
 type usageDTO struct {
@@ -170,7 +181,14 @@ func newLimitsDTO(r report.Limits) limitsDTO {
 	return limitsDTO{
 		Version:   schemaVersion,
 		Generated: r.At,
-		Sources:   convert(r.Sources, func(s quota.Source) sourceDTO { return newSourceDTO(s, r.At) }),
+		Suggestions: convert(r.Summary.Suggestions, func(s quota.Suggestion) suggestionDTO {
+			d := suggestionDTO{Reason: s.Reason, Source: s.Source.ID, Key: s.Window.Key(), Left: s.Window.Left(), ResetsAt: s.Window.ResetsAt, From: s.From.ID}
+			if s.From.ID != "" {
+				d.FromKey = s.FromWindow.Key()
+			}
+			return d
+		}),
+		Sources: convert(r.Sources, func(s quota.Source) sourceDTO { return newSourceDTO(s, r.At) }),
 		Ranking: convert(r.Summary.Ranking, func(a quota.Advice) adviceDTO {
 			return adviceDTO{a.Source.ID, a.Window.Key(), a.Window.Left(), a.Expiring, a.Score}
 		}),
@@ -232,7 +250,7 @@ func encode(w io.Writer, v any) error {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	if err := enc.Encode(v); err != nil {
-		return fmt.Errorf("escribir JSON: %w", err)
+		return i18n.Errorf("escribir JSON: %w", err)
 	}
 	return nil
 }

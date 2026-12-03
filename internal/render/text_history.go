@@ -1,7 +1,6 @@
 package render
 
 import (
-	"fmt"
 	"io"
 	"strconv"
 	"strings"
@@ -25,7 +24,7 @@ var sparks = []rune("▁▂▃▄▅▆▇█")
 
 func (t Text) Models(w io.Writer, r report.Models) error {
 	p := t.page()
-	p.title("MODELOS USADOS", periodNote(r.Days))
+	p.title(p.tr("MODELOS USADOS"), p.periodNote(r.Days))
 	for _, vendor := range quota.Vendors {
 		p.vendorModels(vendor, r)
 	}
@@ -39,16 +38,16 @@ func (p *page) vendorModels(vendor quota.Vendor, r report.Models) {
 		if row.Vendor != vendor {
 			continue
 		}
-		if h := strings.TrimSpace(strings.ToUpper(string(vendor)) + " " + accountLabel(row)); h != heading {
+		if h := strings.TrimSpace(strings.ToUpper(string(vendor)) + " " + p.accountLabel(row)); h != heading {
 			heading = h
 			p.line()
-			p.line(p.style.paint(bold, cell(h, nameWidth)+number("PETICIONES", countWidth)+number("SALIDA", outputWidth)+number("CACHÉ", shareWidth)))
+			p.line(p.style.paint(bold, cell(h, nameWidth)+number(p.tr("PETICIONES"), countWidth)+number(p.tr("SALIDA"), outputWidth)+number(p.tr("CACHÉ"), shareWidth)))
 		}
 		cache := noValue
 		if v, ok := row.CacheShare(); ok {
 			cache = share(v)
 		}
-		p.line(cell("  "+modelLabel(row), nameWidth), number(strconv.Itoa(row.Requests), countWidth), number(quantity(row.Output), outputWidth), number(cache, shareWidth))
+		p.line(cell("  "+modelLabel(row), nameWidth), number(strconv.Itoa(row.Requests), countWidth), number(p.quantity(row.Output), outputWidth), number(cache, shareWidth))
 	}
 	gap, ok := r.Gaps[vendor]
 	if !ok {
@@ -58,25 +57,25 @@ func (p *page) vendorModels(vendor quota.Vendor, r report.Models) {
 		p.line()
 		p.line(p.style.paint(bold, strings.ToUpper(string(vendor))))
 	}
-	p.line(p.style.paint(dim, "  "+gapText(gap)))
+	p.line(p.style.paint(dim, "  "+p.gapText(gap)))
 }
 
 func (t Text) Projects(w io.Writer, r report.Projects) error {
 	p := t.page()
-	p.title("PROYECTOS", periodNote(r.Days))
+	p.title(p.tr("PROYECTOS"), p.periodNote(r.Days))
 	var last quota.Vendor
 	for _, row := range r.Rows {
 		if row.Vendor != last {
 			last = row.Vendor
 			p.line()
-			p.line(p.style.paint(bold, cell(strings.ToUpper(string(last)), nameWidth)+number("PETICIONES", countWidth)+number("PARTE", shareWidth)+number("SALIDA", outputWidth)+number("SUBAGENTES", subagentWidth)))
+			p.line(p.style.paint(bold, cell(strings.ToUpper(string(last)), nameWidth)+number(p.tr("PETICIONES"), countWidth)+number(p.tr("PARTE"), shareWidth)+number(p.tr("SALIDA"), outputWidth)+number(p.tr("SUBAGENTES"), subagentWidth)))
 		}
 		subagents := noValue
 		if row.Vendor == quota.Claude {
 			subagents = share(row.SubagentShare())
 		}
 		part := float64(row.Requests) / float64(r.Requests(row.Vendor))
-		p.line(cell("  "+row.Project, nameWidth), number(strconv.Itoa(row.Requests), countWidth), number(share(part), shareWidth), number(quantity(row.Output), outputWidth), number(subagents, subagentWidth))
+		p.line(cell("  "+row.Project, nameWidth), number(strconv.Itoa(row.Requests), countWidth), number(share(part), shareWidth), number(p.quantity(row.Output), outputWidth), number(subagents, subagentWidth))
 	}
 	p.footer(len(r.Rows))
 	return p.flush(w)
@@ -84,15 +83,15 @@ func (t Text) Projects(w io.Writer, r report.Projects) error {
 
 func (t Text) Trend(w io.Writer, r report.Trend) error {
 	p := t.page()
-	p.title("EVOLUCIÓN SEMANAL", fmt.Sprintf("%% usado al final de cada día, %d días", r.Days))
+	p.title(p.tr("EVOLUCIÓN SEMANAL"), p.format("%% usado al final de cada día, %d días", r.Days))
 	p.line()
 	if len(r.Rows) == 0 {
-		p.line("Aún no hay lecturas. Cada ejecución de usage guarda una.")
+		p.line(p.tr("Aún no hay lecturas. Cada ejecución de usage guarda una."))
 	}
 	for _, row := range r.Rows {
 		line := cell(trendLabel(row), trendNameWidth) + sparkline(row, r) + "  " + number(percent(row.Latest()), valueWidth)
 		if row.Rate != nil {
-			line += "  +" + decimal(*row.Rate) + " puntos/día"
+			line += "  +" + p.decimal(*row.Rate) + p.tr(" puntos/día")
 		}
 		p.line(line)
 	}
@@ -102,27 +101,27 @@ func (t Text) Trend(w io.Writer, r report.Trend) error {
 func (p *page) footer(rows int) {
 	p.line()
 	if rows == 0 {
-		p.line("No hay actividad registrada en ese periodo.")
+		p.line(p.tr("No hay actividad registrada en ese periodo."))
 		return
 	}
-	p.line(p.style.paint(dim, "Los tokens no equivalen al porcentaje del límite: cada modelo pesa distinto."))
+	p.line(p.style.paint(dim, p.tr("Los tokens no equivalen al porcentaje del límite: cada modelo pesa distinto.")))
 }
 
-func periodNote(days int) string {
+func (p locale) periodNote(days int) string {
 	if days == 1 {
-		return "último día, solo esta máquina"
+		return p.tr("último día, solo esta máquina")
 	}
-	return fmt.Sprintf("últimos %d días, solo esta máquina", days)
+	return p.format("últimos %d días, solo esta máquina", days)
 }
 
-func accountLabel(row report.ModelRow) string {
+func (p locale) accountLabel(row report.ModelRow) string {
 	switch {
 	case row.Vendor != quota.Claude:
 		return ""
 	case row.Account.ID == "":
-		return "sin atribuir"
+		return p.tr("sin atribuir")
 	case row.Account.Foreign:
-		return "otra cuenta (" + row.Account.ID[:min(shortID, len(row.Account.ID))] + ")"
+		return p.format("otra cuenta (%s)", row.Account.ID[:min(shortID, len(row.Account.ID))])
 	}
 	return row.Account.Name
 }
@@ -134,13 +133,13 @@ func modelLabel(row report.ModelRow) string {
 	return row.Model + " (" + row.Effort + ")"
 }
 
-func gapText(g history.Gap) string {
+func (p locale) gapText(g history.Gap) string {
 	var parts []string
 	if g.Unidentified > 0 {
-		parts = append(parts, fmt.Sprintf("%d registros sin identificar", g.Unidentified))
+		parts = append(parts, p.format("%d registros sin identificar", g.Unidentified))
 	}
 	if g.Unreadable > 0 {
-		parts = append(parts, fmt.Sprintf("%d archivos ilegibles", g.Unreadable))
+		parts = append(parts, p.format("%d archivos ilegibles", g.Unreadable))
 	}
 	return strings.Join(parts, ", ")
 }

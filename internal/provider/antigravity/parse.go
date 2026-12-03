@@ -2,11 +2,10 @@ package antigravity
 
 import (
 	"encoding/json"
-	"errors"
-	"fmt"
 	"strings"
 	"time"
 
+	"github.com/aalvaropc/usage-desk/internal/i18n"
 	"github.com/aalvaropc/usage-desk/internal/provider"
 	"github.com/aalvaropc/usage-desk/internal/quota"
 )
@@ -49,17 +48,17 @@ type bucket struct {
 func parse(raw []byte) ([]quota.Source, error) {
 	var out answer
 	if err := json.Unmarshal(raw, &out); err != nil {
-		return nil, fmt.Errorf("respuesta de Antigravity no válida: %w", err)
+		return nil, i18n.Errorf("respuesta de Antigravity no válida: %w", err)
 	}
 	switch {
 	case out.Turns > 0:
 		return nil, provider.ErrRanAsPrompt
 	case out.Status != "" && out.Status != statusSuccess:
-		return nil, errors.New("el CLI de Antigravity respondió con un error")
+		return nil, i18n.Errorf("el CLI de Antigravity respondió con un error")
 	case out.Command.Name != usageCommand && (out.Status == statusSuccess || out.Response != ""):
 		return nil, provider.ErrRanAsPrompt
 	case out.Command.Name != usageCommand:
-		return nil, errors.New("respuesta de Antigravity no reconocida")
+		return nil, i18n.Errorf("respuesta de Antigravity no reconocida")
 	}
 	var sources []quota.Source
 	for _, g := range out.Command.Data.Groups {
@@ -68,7 +67,7 @@ func parse(raw []byte) ([]quota.Source, error) {
 		}
 	}
 	if len(sources) == 0 {
-		return nil, errors.New("respuesta de Antigravity sin límites")
+		return nil, i18n.Errorf("respuesta de Antigravity sin límites")
 	}
 	return sources, nil
 }

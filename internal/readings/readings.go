@@ -3,7 +3,6 @@ package readings
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -11,6 +10,7 @@ import (
 	"time"
 
 	"github.com/aalvaropc/usage-desk/internal/atomicfile"
+	"github.com/aalvaropc/usage-desk/internal/i18n"
 	"github.com/aalvaropc/usage-desk/internal/jsonl"
 	"github.com/aalvaropc/usage-desk/internal/quota"
 )
@@ -63,7 +63,7 @@ func (s Store) Load() ([]Reading, error) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("cargar lecturas: %w", err)
+		return nil, i18n.Errorf("cargar lecturas: %w", err)
 	}
 	return out, nil
 }
@@ -89,18 +89,18 @@ func (s Store) add(fresh []Reading) (err error) {
 		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(s.path), directoryMode); err != nil {
-		return fmt.Errorf("crear carpeta de lecturas: %w", err)
+		return i18n.Errorf("crear carpeta de lecturas: %w", err)
 	}
 	f, err := os.OpenFile(s.path, os.O_CREATE|os.O_APPEND|os.O_RDWR, fileMode)
 	if err != nil {
-		return fmt.Errorf("abrir lecturas: %w", err)
+		return i18n.Errorf("abrir lecturas: %w", err)
 	}
 	defer func() { err = errors.Join(err, f.Close()) }()
 	if !endsInNewline(f) {
 		lines = append([]byte{'\n'}, lines...)
 	}
 	if _, err := f.Write(lines); err != nil {
-		return fmt.Errorf("guardar lecturas: %w", err)
+		return i18n.Errorf("guardar lecturas: %w", err)
 	}
 	return nil
 }
@@ -160,7 +160,7 @@ func encode(all []Reading) ([]byte, error) {
 	for _, r := range all {
 		line, err := json.Marshal(r)
 		if err != nil {
-			return nil, fmt.Errorf("codificar lectura: %w", err)
+			return nil, i18n.Errorf("codificar lectura: %w", err)
 		}
 		out = append(append(out, line...), '\n')
 	}

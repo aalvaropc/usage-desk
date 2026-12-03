@@ -2,14 +2,13 @@ package claude
 
 import (
 	"encoding/json"
-	"errors"
-	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
 	_ "time/tzdata"
 
+	"github.com/aalvaropc/usage-desk/internal/i18n"
 	"github.com/aalvaropc/usage-desk/internal/provider"
 	"github.com/aalvaropc/usage-desk/internal/quota"
 )
@@ -38,23 +37,23 @@ type answer struct {
 func parse(raw []byte, now time.Time) ([]quota.Window, error) {
 	var out answer
 	if err := json.Unmarshal(raw, &out); err != nil {
-		return nil, fmt.Errorf("respuesta de Claude no válida: %w", err)
+		return nil, i18n.Errorf("respuesta de Claude no válida: %w", err)
 	}
 	switch {
 	case out.Turns > 0:
 		return nil, provider.ErrRanAsPrompt
 	case out.Failed:
-		return nil, errors.New("el CLI de Claude respondió con un error")
+		return nil, i18n.Errorf("el CLI de Claude respondió con un error")
 	case out.Command != usageCommand && out.Result != "":
 		return nil, provider.ErrRanAsPrompt
 	case out.Command != usageCommand:
-		return nil, errors.New("respuesta de Claude no reconocida")
+		return nil, i18n.Errorf("respuesta de Claude no reconocida")
 	}
 	var windows []quota.Window
 	for _, line := range limitStart.FindAllString(out.Result, -1) {
 		m := limitLine.FindStringSubmatch(line)
 		if m == nil {
-			return nil, errors.New("línea de límite de Claude no reconocida")
+			return nil, i18n.Errorf("línea de límite de Claude no reconocida")
 		}
 		w, err := parseWindow(m[1], m[2], m[3])
 		if err != nil {
@@ -69,7 +68,7 @@ func parse(raw []byte, now time.Time) ([]quota.Window, error) {
 func parseWindow(span, scope, percent string) (quota.Window, error) {
 	used, err := strconv.ParseFloat(percent, 64)
 	if err != nil {
-		return quota.Window{}, fmt.Errorf("porcentaje de Claude no válido: %w", err)
+		return quota.Window{}, i18n.Errorf("porcentaje de Claude no válido: %w", err)
 	}
 	w := quota.Window{Used: used, Duration: quota.FiveHours}
 	if span == weekSpan {

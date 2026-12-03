@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/aalvaropc/usage-desk/internal/history"
+	"github.com/aalvaropc/usage-desk/internal/i18n"
 	"github.com/aalvaropc/usage-desk/internal/quota"
 	"github.com/aalvaropc/usage-desk/internal/report"
 )
@@ -59,7 +60,7 @@ func everySource() []quota.Source {
 func limits(t *testing.T, style Style, sources ...quota.Source) string {
 	t.Helper()
 	var b bytes.Buffer
-	if err := (Text{Style: style}).Limits(&b, report.NewLimits(sources, now)); err != nil {
+	if err := (Text{Style: style, Language: i18n.Spanish}).Limits(&b, report.NewLimits(sources, now)); err != nil {
 		t.Fatal(err)
 	}
 	return b.String()
@@ -242,7 +243,7 @@ func activity() history.Log {
 func models(t *testing.T, log history.Log) string {
 	t.Helper()
 	var b bytes.Buffer
-	if err := (Text{}).Models(&b, report.NewModels(log, map[string]string{"A": "principal"}, 7)); err != nil {
+	if err := (Text{Language: i18n.Spanish}).Models(&b, report.NewModels(log, map[string]string{"A": "principal"}, 7)); err != nil {
 		t.Fatal(err)
 	}
 	return b.String()
@@ -251,7 +252,7 @@ func models(t *testing.T, log history.Log) string {
 func projects(t *testing.T, log history.Log) string {
 	t.Helper()
 	var b bytes.Buffer
-	if err := (Text{}).Projects(&b, report.NewProjects(log, 7)); err != nil {
+	if err := (Text{Language: i18n.Spanish}).Projects(&b, report.NewProjects(log, 7)); err != nil {
 		t.Fatal(err)
 	}
 	return b.String()
@@ -303,12 +304,12 @@ func TestTrendDrawsOneCellPerDay(t *testing.T) {
 	rate := 24.0
 	row := report.TrendRow{Name: "Codex", Days: []report.TrendDay{{Day: "2026-11-28", Used: 5}, {Day: "2026-11-30", Used: 80}}, Rate: &rate}
 	var b bytes.Buffer
-	if err := (Text{}).Trend(&b, report.Trend{At: now, Days: 4, Rows: []report.TrendRow{row}}); err != nil {
+	if err := (Text{Language: i18n.Spanish}).Trend(&b, report.Trend{At: now, Days: 4, Rows: []report.TrendRow{row}}); err != nil {
 		t.Fatal(err)
 	}
 	lineWith(t, b.String(), "Codex", "·▁·▇", "80%", "+24,0 puntos/día")
 	b.Reset()
-	if err := (Text{}).Trend(&b, report.Trend{At: now, Days: 4}); err != nil {
+	if err := (Text{Language: i18n.Spanish}).Trend(&b, report.Trend{At: now, Days: 4}); err != nil {
 		t.Fatal(err)
 	}
 	lineWith(t, b.String(), "Aún no hay lecturas")
@@ -316,7 +317,7 @@ func TestTrendDrawsOneCellPerDay(t *testing.T) {
 
 func TestQuantity(t *testing.T) {
 	for n, want := range map[int64]string{900: "900", 9_999: "9999", 12_345: "12,3 k", 2_000_000: "2,0 M", 3_500_000_000: "3,5 mil M"} {
-		if got := quantity(n); got != want {
+		if got := (locale{language: i18n.Spanish}).quantity(n); got != want {
 			t.Errorf("quantity(%d) = %q, want %q", n, got, want)
 		}
 	}

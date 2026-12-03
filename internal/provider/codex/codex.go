@@ -3,10 +3,10 @@ package codex
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 
+	"github.com/aalvaropc/usage-desk/internal/i18n"
 	"github.com/aalvaropc/usage-desk/internal/process"
 	"github.com/aalvaropc/usage-desk/internal/provider"
 	"github.com/aalvaropc/usage-desk/internal/quota"
@@ -18,7 +18,7 @@ const (
 	Name   = "Codex"
 )
 
-var errClosed = errors.New("la conexión con Codex se cerró")
+var errClosed = i18n.Errorf("la conexión con Codex se cerró")
 
 type Runner interface {
 	Session(ctx context.Context, cmd process.Command, talk func(in io.Writer, out io.Reader) error) error
@@ -108,7 +108,7 @@ func (c *connection) call(method string, params any) (json.RawMessage, error) {
 			continue
 		}
 		if msg.Error != nil {
-			return nil, fmt.Errorf("solicitud %s rechazada por Codex (código %d)", method, msg.Error.Code)
+			return nil, i18n.Errorf("solicitud %s rechazada por Codex (código %d)", method, msg.Error.Code)
 		}
 		return msg.Result, nil
 	}

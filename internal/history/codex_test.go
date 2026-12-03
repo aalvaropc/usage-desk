@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -74,6 +75,9 @@ func TestCodexLimitPointsReportProblems(t *testing.T) {
 	path := filepath.Join(root, "sessions", "r.jsonl")
 	write(t, path, turn("2026-11-26T09:00:00Z"), token("2026-11-26T09:01:00Z", "10", "8", "2"))
 	if err := os.Symlink(filepath.Join(root, "gone"), filepath.Join(root, "sessions", "broken.jsonl")); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("symlink privilege unavailable: %v", err)
+		}
 		t.Fatal(err)
 	}
 	points, unreadable, err := Codex{Root: root}.LimitPoints(context.Background(), since)

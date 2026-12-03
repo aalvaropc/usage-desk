@@ -9,6 +9,7 @@ import (
 
 	"github.com/aalvaropc/usage-desk/internal/collect"
 	"github.com/aalvaropc/usage-desk/internal/history"
+	"github.com/aalvaropc/usage-desk/internal/i18n"
 	"github.com/aalvaropc/usage-desk/internal/process"
 	"github.com/aalvaropc/usage-desk/internal/provider"
 	"github.com/aalvaropc/usage-desk/internal/provider/antigravity"
@@ -65,7 +66,7 @@ func (a *app) trend(ctx context.Context, _ []string) error {
 		a.warn(history.Failure{Vendor: quota.Codex, Err: err})
 	}
 	if unreadable > 0 {
-		a.warn(fmt.Errorf("%d archivos ilegibles en el historial de Codex", unreadable))
+		a.warn(i18n.Errorf("%d archivos ilegibles en el historial de Codex", unreadable))
 	}
 	for _, p := range points {
 		all = append(all, readings.Reading{Time: p.Time, Source: codex.ID, Key: p.Key, Used: p.Used, Resets: p.Resets})
@@ -98,17 +99,17 @@ func (a *app) doctor(ctx context.Context, _ []string) error {
 }
 
 func (a *app) help(context.Context, []string) error {
-	if _, err := fmt.Fprint(a.env.Out, helpText()); err != nil {
-		return fmt.Errorf("escribir ayuda: %w", err)
+	if _, err := fmt.Fprint(a.env.Out, helpText(a.config.Language)); err != nil {
+		return i18n.Errorf("escribir ayuda: %w", err)
 	}
 	return nil
 }
 
 func (a *app) listAccounts(context.Context, []string) error {
 	for _, acc := range a.claude {
-		state := "sin sesión"
+		state := a.config.Language.Text("sin sesión")
 		if acc.SignedIn {
-			state = "con sesión"
+			state = a.config.Language.Text("con sesión")
 		}
 		fmt.Fprintf(a.env.Out, "%-16s %-12s %s\n", acc.Name, state, acc.Root(a.env.Home))
 	}
@@ -121,12 +122,12 @@ func (a *app) addAccount(_ context.Context, values []string) error {
 		return err
 	}
 	if err := os.MkdirAll(added.Dir, directoryMode); err != nil {
-		return fmt.Errorf("crear carpeta de la cuenta: %w", err)
+		return i18n.Errorf("crear carpeta de la cuenta: %w", err)
 	}
 	if err := next.Save(a.paths.config); err != nil {
 		return err
 	}
-	fmt.Fprintf(a.env.Out, "Cuenta %q añadida. Inicia sesión una vez:\n\n  %s\n\nDentro, usa /login con la otra cuenta.\n", added.Name, added.Command())
+	fmt.Fprint(a.env.Out, a.config.Language.Format("Cuenta %q añadida. Inicia sesión una vez:\n\n  %s\n\nDentro, usa /login con la otra cuenta.\n", added.Name, added.Command()))
 	return nil
 }
 
@@ -178,7 +179,7 @@ func (a *app) activity(ctx context.Context) (history.Log, map[string]string, err
 	}
 	log := history.Load(ctx, readers, a.since())
 	if err := ctx.Err(); err != nil {
-		return history.Log{}, nil, fmt.Errorf("lectura cancelada: %w", err)
+		return history.Log{}, nil, i18n.Errorf("lectura cancelada: %w", err)
 	}
 	for _, f := range log.Failures {
 		a.warn(f)
@@ -201,7 +202,7 @@ func (a *app) renderer() render.Renderer {
 	if a.options.json {
 		return render.JSON{}
 	}
-	return render.Text{Style: render.Style{Color: a.env.Color, Details: a.options.details}}
+	return render.Text{Style: render.Style{Color: a.env.Color, Details: a.options.details}, Language: a.config.Language}
 }
 
 func requireLive(r report.Limits) error {
@@ -227,4 +228,23 @@ func locateTools(providers []provider.Provider) []report.Place {
 		out = append(out, place)
 	}
 	return out
+}
+
+func (a *app) setLanguage(_ context.Context, values []string) error {
+	language := i18n.Language(values[0])
+	if !language.Valid() {
+		return misuseError{i18n.Errorf("idioma no válido %q: usa en o es", values[0])}
+	}
+	next := a.config
+	next.Language = language
+	if err := next.Save(a.paths.config); err != nil {
+		return err
+	}
+	_, err := fmt.Fprint(a.env.Out, language.Text("Idioma predeterminado: español (es).\n"))
+	return err
+}
+
+func (a *app) showConfig(_ context.Context, _ []string) error {
+	_, err := fmt.Fprintf(a.env.Out, "%s: %s\nconfig: %s\n", a.config.Language.Text("idioma"), a.config.Language, a.paths.config)
+	return err
 }

@@ -2,7 +2,6 @@ package render
 
 import (
 	"cmp"
-	"fmt"
 	"io"
 	"slices"
 	"strings"
@@ -54,15 +53,16 @@ var outlookColors = map[quota.Outlook]color{
 
 func (t Text) Limits(w io.Writer, r report.Limits) error {
 	p := t.page()
-	stamp := date(r.At) + " " + r.At.Format(clockLayout)
+	stamp := p.date(r.At) + " " + r.At.Format(clockLayout)
 	if age := oldestAnswer(r); age >= noticeAge {
-		stamp += " · datos de " + ago(age)
+		stamp += p.format(" · datos de %s", p.ago(age))
 	}
-	p.title("TUS SUSCRIPCIONES", stamp)
+	p.title(p.tr("TUS SUSCRIPCIONES"), stamp)
 	p.line()
 	p.summary(r)
+	p.suggestions(r.Summary.Suggestions, r.At)
 	p.line()
-	p.line(p.style.paint(dim, cell("", labelWidth)+cell("TE QUEDA", leftWidth)+cell("SE RENUEVA", soonWidth+whenWidth)+"A ESTE PASO"))
+	p.line(p.style.paint(dim, cell("", labelWidth)+cell(p.tr("TE QUEDA"), leftWidth)+cell(p.tr("SE RENUEVA"), soonWidth+whenWidth)+p.tr("A ESTE PASO")))
 	for _, s := range r.Sources {
 		p.line()
 		p.source(s, r.At)
@@ -72,49 +72,49 @@ func (t Text) Limits(w io.Writer, r report.Limits) error {
 
 func (p *page) summary(r report.Limits) {
 	if len(r.Summary.Ranking) == 0 {
-		p.tag("USA AHORA", red, "ninguna: todas están casi agotadas o no responden")
+		p.tag(p.tr("USA AHORA"), red, p.tr("ninguna: todas están casi agotadas o no responden"))
 	}
 	for i, a := range r.Summary.Ranking {
 		if i == 0 {
-			p.tag("USA AHORA", green, adviceText(a, r.At)+p.style.paint(dim, "  → "+openHint(a.Source)))
+			p.tag(p.tr("USA AHORA"), green, p.adviceText(a, r.At)+p.style.paint(dim, "  → "+p.openHint(a.Source)))
 			continue
 		}
-		text := adviceText(a, r.At)
+		text := p.adviceText(a, r.At)
 		if !a.Expiring {
-			text += renewal(a.Source, r.At)
+			text += p.renewal(a.Source, r.At)
 		}
-		p.tag("EN RESERVA", cyan, text)
+		p.tag(p.tr("EN RESERVA"), cyan, text)
 	}
 	for _, s := range r.Summary.Avoid {
-		p.tag("EVITA", red, clean(s.Name)+": "+tightestText(s)+renewal(s, r.At))
+		p.tag(p.tr("EVITA"), red, clean(s.Name)+": "+p.tightestText(s)+p.renewal(s, r.At))
 	}
 	for _, m := range r.Summary.Models {
-		p.tag("OJO", yellow, fmt.Sprintf("%s en %s: %s", clean(m.Window.Model), clean(m.Source.Name), leftText(m.Window)))
+		p.tag(p.tr("OJO"), yellow, p.format("%s en %s: %s", clean(m.Window.Model), clean(m.Source.Name), p.leftText(m.Window)))
 	}
 }
 
 func (p *page) tag(label string, c color, text string) {
-	p.line(p.style.strong(c, cell(label, tagWidth)), text)
+	p.line(p.style.strong(c, cell(label, tagWidth)), " ", text)
 }
 
 func (p *page) source(s quota.Source, now time.Time) {
 	if s.Status != quota.StatusOK {
-		p.line(p.style.paint(bold, cell(heading(s), headWidth)), p.style.paint(dim, "○ "+statusNames[s.Status]))
+		p.line(p.style.paint(bold, cell(heading(s), headWidth)), p.style.paint(dim, "○ "+p.tr(statusNames[s.Status])))
 		if s.Message != "" {
-			p.line(p.style.paint(dim, "  "+clean(s.Message)))
+			p.line(p.style.paint(dim, "  "+clean(p.sourceMessage(s))))
 		}
 		return
 	}
 	state := s.State()
-	p.line(p.style.paint(bold, cell(heading(s), headWidth)), p.style.paint(stateColor(state), "● "+stateNames[state]))
+	p.line(p.style.paint(bold, cell(heading(s), headWidth)), p.style.paint(stateColor(state), "● "+p.tr(stateNames[state])))
 	if s.Stale {
-		p.line(p.style.paint(yellow, "  dato de "+ago(now.Sub(s.FetchedAt))+": "+clean(s.Message)))
+		p.line(p.style.paint(yellow, p.format("  dato de %s: %s", p.ago(now.Sub(s.FetchedAt)), clean(p.sourceMessage(s)))))
 	}
 	for _, w := range byDuration(s.Windows) {
 		p.window(s.Vendor, w, now)
 	}
 	if len(s.Credits) > 0 {
-		p.line(p.style.paint(cyan, "  + "+creditText(s.Credits, now)))
+		p.line(p.style.paint(cyan, "  + "+p.creditText(s.Credits, now)))
 	}
 	if p.style.Details && len(s.Models) > 0 {
 		p.line(p.style.paint(dim, "  "+clean(strings.Join(s.Models, ", "))))
@@ -122,21 +122,21 @@ func (p *page) source(s quota.Source, now time.Time) {
 }
 
 func (p *page) window(vendor quota.Vendor, w quota.Window, now time.Time) {
-	soon, when := "sin fecha", ""
+	soon, when := p.tr("sin fecha"), ""
 	switch {
 	case w.Untouched():
-		soon = "sin empezar"
+		soon = p.tr("sin empezar")
 	case !w.ResetsAt.IsZero():
-		soon, when = until(w.ResetsAt.Sub(now)), moment(w.ResetsAt, now)
+		soon, when = p.until(w.ResetsAt.Sub(now)), p.moment(w.ResetsAt, now)
 	}
 	gauge := cell(bar(w.Left())+" "+number(remaining(w.Left()), valueWidth), leftWidth)
 	outlook := w.Outlook(now)
-	verdict := p.style.paint(outlookColors[outlook], outlookNames[outlook])
+	verdict := p.style.paint(outlookColors[outlook], p.tr(outlookNames[outlook]))
 	if pace, ok := w.Pace(now); ok && p.style.Details {
-		verdict += p.style.paint(dim, " ("+decimal(pace)+"x)")
+		verdict += p.style.paint(dim, " ("+p.decimal(pace)+"x)")
 	}
 	p.line(
-		cell("  "+windowLabel(vendor, w), labelWidth),
+		cell("  "+p.windowLabel(vendor, w), labelWidth),
 		p.style.paint(stateColor(quota.StateFor(w.Left())), gauge),
 		cell(soon, soonWidth),
 		p.style.paint(dim, cell(when, whenWidth)),
@@ -153,102 +153,104 @@ func heading(s quota.Source) string {
 	return name
 }
 
-func windowLabel(vendor quota.Vendor, w quota.Window) string {
-	label := periodName(w)
+func (p locale) windowLabel(vendor quota.Vendor, w quota.Window) string {
+	label := p.periodName(w)
 	if w.Model != "" {
 		return label + " " + w.Model
 	}
 	if vendor == quota.Claude && w.Duration == quota.FiveHours {
-		return "Sesión (5 h)"
+		return p.tr("Sesión (5 h)")
 	}
 	return label
 }
 
-func periodName(w quota.Window) string {
+func (p locale) periodName(w quota.Window) string {
 	switch w.Duration {
 	case quota.FiveHours:
-		return "5 horas"
+		return p.tr("5 horas")
 	case quota.Week:
-		return "Semana"
+		return p.tr("Semana")
 	case 0:
 		return w.Name
 	default:
-		return spanText(w.Duration)
+		return p.spanText(w.Duration)
 	}
 }
 
-func spanText(d time.Duration) string {
+func (p locale) spanText(d time.Duration) string {
 	if hours := int(d.Hours()); hours%hoursInDay != 0 {
-		return fmt.Sprintf("%d horas", hours)
+		return p.format("%d horas", hours)
 	}
 	if days := int(d.Hours()) / hoursInDay; days > 1 {
-		return fmt.Sprintf("%d días", days)
+		return p.format("%d días", days)
 	}
-	return "1 día"
+	return p.tr("1 día")
 }
 
-func leftText(w quota.Window) string {
-	return "queda " + remaining(w.Left()) + " " + ofPeriod(w)
+func (p locale) leftText(w quota.Window) string {
+	return p.format("queda %s %s", remaining(w.Left()), p.ofPeriod(w))
 }
 
-func ofPeriod(w quota.Window) string {
+func (p locale) ofPeriod(w quota.Window) string {
 	switch w.Duration {
 	case quota.FiveHours:
-		return "de las 5 h"
+		return p.tr("de las 5 h")
 	case quota.Week:
-		return "de la semana"
+		return p.tr("de la semana")
 	case 0:
-		return "de " + clean(w.Name)
+		return p.format("de %s", clean(w.Name))
 	default:
-		return "de " + spanText(w.Duration)
+		return p.format("de %s", p.spanText(w.Duration))
 	}
 }
 
-func tightestText(s quota.Source) string {
+func (p locale) tightestText(s quota.Source) string {
 	w, ok := s.Tightest()
 	if !ok {
-		return "sin límites"
+		return p.tr("sin límites")
 	}
-	return leftText(w)
+	return p.leftText(w)
 }
 
-func adviceText(a quota.Advice, now time.Time) string {
+func (p locale) adviceText(a quota.Advice, now time.Time) string {
 	if a.Expiring {
-		return clean(a.Source.Name) + ": " + leftText(a.Window) + " y se pierde " + moment(a.Window.ResetsAt, now)
+		return p.format("%s: %s y se pierde %s", clean(a.Source.Name), p.leftText(a.Window), p.moment(a.Window.ResetsAt, now))
 	}
-	return clean(a.Source.Name) + ": " + tightestText(a.Source)
+	return clean(a.Source.Name) + ": " + p.tightestText(a.Source)
 }
 
-func renewal(s quota.Source, now time.Time) string {
+func (p locale) renewal(s quota.Source, now time.Time) string {
 	w, ok := s.Tightest()
 	switch {
 	case !ok:
 		return ""
 	case w.Untouched():
-		return ", sin empezar"
+		return p.tr(", sin empezar")
 	case w.ResetsAt.IsZero():
 		return ""
 	}
-	return ", se renueva " + moment(w.ResetsAt, now)
+	return p.format(", se renueva %s", p.moment(w.ResetsAt, now))
 }
 
-func openHint(s quota.Source) string {
+func (p locale) openHint(s quota.Source) string {
 	if s.Vendor == quota.Codex {
-		return clean(s.Command) + " (y /import para traer un chat de Claude)"
+		return clean(s.Command) + p.tr(" (y /import para traer un chat de Claude)")
 	}
 	return clean(s.Command)
 }
 
-func creditText(credits []quota.Credit, now time.Time) string {
+func (p locale) creditText(credits []quota.Credit, now time.Time) string {
 	first := credits[0].ExpiresAt
-	text, verb := "1 reinicio gratis", "vence"
+	text := p.tr("1 reinicio gratis")
+	suffix := ", vence el %s"
 	if len(credits) > 1 {
-		text, verb = fmt.Sprintf("%d reinicios gratis", len(credits)), "el primero vence"
+		text = p.format("%d reinicios gratis", len(credits))
+		suffix = ", el primero vence el %s"
 	}
 	if first.IsZero() {
 		return text
 	}
-	return text + ", " + verb + " el " + date(first.In(now.Location()))
+	return text + p.format(suffix, p.date(first.In(now.Location())))
 }
 
 func byDuration(windows []quota.Window) []quota.Window {

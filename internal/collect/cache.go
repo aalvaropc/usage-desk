@@ -2,12 +2,12 @@ package collect
 
 import (
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/aalvaropc/usage-desk/internal/atomicfile"
+	"github.com/aalvaropc/usage-desk/internal/i18n"
 	"github.com/aalvaropc/usage-desk/internal/quota"
 )
 
@@ -51,7 +51,7 @@ func (c Cache) load() map[string]entry {
 func (c Cache) save(entries map[string]entry) error {
 	raw, err := json.Marshal(cacheFile{Version: cacheVersion, Entries: entries})
 	if err != nil {
-		return fmt.Errorf("codificar caché: %w", err)
+		return i18n.Errorf("codificar caché: %w", err)
 	}
 	return atomicfile.Write(c.path, raw)
 }
@@ -92,6 +92,7 @@ func (e entry) stale(cause error, now time.Time) []quota.Source {
 			continue
 		}
 		s.Windows, s.Stale, s.Message = alive, true, cause.Error()
+		s.MessageES = i18n.Message(cause, i18n.Spanish)
 		out = append(out, s)
 	}
 	return out

@@ -118,7 +118,7 @@ func TestRankingPrefersMostSlackAndSkipsNearlyExhausted(t *testing.T) {
 }
 
 func TestRankingPutsExpiringQuotaFirst(t *testing.T) {
-	s := Summarize([]Source{source("claude", 11, 2, 112*time.Hour), source("codex", 51, 80, 5*time.Hour)}, now)
+	s := Summarize([]Source{source("claude", 11, 2, 112*time.Hour), source("codex", 51, 60, 5*time.Hour)}, now)
 	if a := s.Ranking[0]; a.Source.ID != "codex" || !a.Expiring {
 		t.Fatalf("advice = %+v", a)
 	}

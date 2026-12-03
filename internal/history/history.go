@@ -2,11 +2,11 @@ package history
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/aalvaropc/usage-desk/internal/i18n"
 	"github.com/aalvaropc/usage-desk/internal/quota"
 )
 
@@ -53,7 +53,11 @@ type Failure struct {
 }
 
 func (f Failure) Error() string {
-	return fmt.Sprintf("no se pudo leer el historial de %s: %v", f.Vendor, f.Err)
+	return f.Localized(i18n.English)
+}
+
+func (f Failure) Localized(l i18n.Language) string {
+	return l.Format("no se pudo leer el historial de %s: %v", f.Vendor, f.Err)
 }
 
 type Log struct {
@@ -102,10 +106,24 @@ func projectName(dir, home string) string {
 	if dir == "" {
 		return unknownProject
 	}
-	if home == "" || (dir != home && !strings.HasPrefix(dir, home+"/")) {
+	// Logs may contain Windows paths even when read on another OS.
+	normalizedDir := strings.ReplaceAll(dir, `\`, "/")
+	normalizedHome := strings.TrimRight(strings.ReplaceAll(home, `\`, "/"), "/")
+	windows := (len(normalizedHome) >= 2 && normalizedHome[1] == ':') || strings.HasPrefix(normalizedHome, "//")
+	dirParts, homeParts := strings.Split(normalizedDir, "/"), strings.Split(normalizedHome, "/")
+	if home == "" || len(dirParts) < len(homeParts) {
 		return dir
 	}
-	parts := strings.Split(strings.Trim(strings.TrimPrefix(dir, home), "/"), "/")
+	for i, part := range homeParts {
+		equal := dirParts[i] == part
+		if windows {
+			equal = strings.EqualFold(dirParts[i], part)
+		}
+		if !equal {
+			return dir
+		}
+	}
+	parts := dirParts[len(homeParts):]
 	parts = parts[:min(len(parts), projectDepth)]
 	return strings.TrimSuffix("~/"+strings.Join(parts, "/"), "/")
 }

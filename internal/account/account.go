@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 
 	"github.com/aalvaropc/usage-desk/internal/quota"
@@ -45,8 +46,16 @@ func (a Account) Title() string {
 }
 
 func (a Account) Command() string {
+	return a.commandForOS(runtime.GOOS)
+}
+
+func (a Account) commandForOS(platform string) string {
 	if a.Dir == "" {
 		return "claude"
+	}
+	if platform == "windows" {
+		quoted := strings.NewReplacer("'", "''", "‘", "‘‘", "’", "’’").Replace(a.Dir)
+		return "& { $usagePreviousClaudeConfig = $env:" + folderEnv + "; try { $env:" + folderEnv + "='" + quoted + "'; claude } finally { $env:" + folderEnv + " = $usagePreviousClaudeConfig } }"
 	}
 	return folderEnv + "=" + shellQuote(a.Dir) + " claude"
 }
