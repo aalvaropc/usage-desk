@@ -3,12 +3,11 @@ package codex
 import (
 	"cmp"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"maps"
 	"slices"
 	"time"
 
+	"github.com/aalvaropc/usage-desk/internal/i18n"
 	"github.com/aalvaropc/usage-desk/internal/quota"
 )
 
@@ -44,14 +43,14 @@ type credit struct {
 func parse(raw []byte) (quota.Source, error) {
 	var out answer
 	if err := json.Unmarshal(raw, &out); err != nil {
-		return quota.Source{}, fmt.Errorf("respuesta de Codex no válida: %w", err)
+		return quota.Source{}, i18n.Errorf("respuesta de Codex no válida: %w", err)
 	}
 	source := base()
 	source.Status = quota.StatusOK
 	source.Plan = quota.PlanName(out.Limits.Plan)
 	source.Windows = out.Limits.windows("")
 	if len(source.Windows) == 0 {
-		return quota.Source{}, errors.New("respuesta de Codex sin límites")
+		return quota.Source{}, i18n.Errorf("respuesta de Codex sin límites")
 	}
 	for _, id := range slices.Sorted(maps.Keys(out.ByID)) {
 		if id == out.Limits.ID {

@@ -3,6 +3,7 @@ package process
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 )
@@ -19,13 +20,17 @@ func TestEnvironDropsOnlyNamedVariables(t *testing.T) {
 func TestFingerprintChangesWithTheBinary(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)
-	path := filepath.Join(dir, "tool")
+	name := "tool"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	path := filepath.Join(dir, name)
 	prints := map[string]bool{}
 	for _, body := range []string{"#!/bin/sh\n", "#!/bin/sh\nexit 0\n"} {
 		if err := os.WriteFile(path, []byte(body), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		exe, err := Locate("tool")
+		exe, err := Locate(name)
 		if err != nil {
 			t.Fatal(err)
 		}

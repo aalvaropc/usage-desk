@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/aalvaropc/usage-desk/internal/account"
+	"github.com/aalvaropc/usage-desk/internal/i18n"
 	"github.com/aalvaropc/usage-desk/internal/process"
 	"github.com/aalvaropc/usage-desk/internal/provider"
 	"github.com/aalvaropc/usage-desk/internal/quota"
@@ -50,7 +51,7 @@ func (c *Client) Info() provider.Info {
 func (c *Client) Ready() error {
 	switch {
 	case c.account.DuplicateOf != "":
-		return &provider.Unavailable{Status: quota.StatusError, Reason: "es la misma cuenta que " + c.account.DuplicateOf}
+		return unavailable(quota.StatusError, "es la misma cuenta que %s", c.account.DuplicateOf)
 	case c.account.SignedIn:
 		return nil
 	case c.account.Dir == "":
@@ -78,5 +79,9 @@ func (c *Client) Fetch(ctx context.Context, path string) ([]quota.Source, error)
 }
 
 func (c *Client) signIn(status quota.Status) error {
-	return &provider.Unavailable{Status: status, Reason: "ejecuta " + c.account.Command() + " y luego /login"}
+	return unavailable(status, "ejecuta %s y luego /login", c.account.Command())
+}
+
+func unavailable(status quota.Status, message string, args ...any) error {
+	return &provider.Unavailable{Status: status, Reason: i18n.English.Format(message, args...), ReasonES: i18n.Spanish.Format(message, args...)}
 }

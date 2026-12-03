@@ -8,6 +8,8 @@ import (
 	"io"
 	"slices"
 	"strings"
+
+	"github.com/aalvaropc/usage-desk/internal/i18n"
 )
 
 type flagName string
@@ -53,7 +55,9 @@ func commands() []command {
 		{name: "trend", summary: "evolución de los límites semanales", flags: []flagName{flagJSON, flagDays}, days: trendDays, run: (*app).trend},
 		{name: "doctor", summary: "estado de cada fuente", flags: []flagName{flagJSON, flagRetry}, run: (*app).doctor},
 		{name: "account list", summary: "cuentas de Claude configuradas", run: (*app).listAccounts},
-		{name: "account add", params: []string{"NOMBRE"}, summary: "añade otra cuenta de Claude", run: (*app).addAccount},
+		{name: "account add", params: []string{"NAME"}, summary: "añade otra cuenta de Claude", run: (*app).addAccount},
+		{name: "config language", params: []string{"en|es"}, summary: "idioma predeterminado (en o es)", run: (*app).setLanguage},
+		{name: "config show", summary: "muestra la configuración", run: (*app).showConfig},
 		{name: "help", summary: "esta ayuda", standalone: true, run: (*app).help},
 	}
 }
@@ -81,7 +85,7 @@ func match(args []string) (command, []string, error) {
 			return c, args[len(words):], nil
 		}
 	}
-	return command{}, nil, misuseError{"comando no reconocido: " + strings.Join(args, " ")}
+	return command{}, nil, misuseError{i18n.Errorf("comando no reconocido: %s", strings.Join(args, " "))}
 }
 
 func (c command) parse(args []string) (options, []string, error) {
@@ -91,10 +95,10 @@ func (c command) parse(args []string) (options, []string, error) {
 		if errors.Is(err, flag.ErrHelp) {
 			return options{}, nil, flag.ErrHelp
 		}
-		return options{}, nil, misuseError{fmt.Sprintf("opción no válida para %q: %s", c.usage(), c.allowed())}
+		return options{}, nil, misuseError{i18n.Errorf("opción no válida para %q: %s", c.usage(), c.allowed())}
 	}
 	if slices.Contains(c.flags, flagDays) && (o.days < 1 || o.days > maximumDays) {
-		return options{}, nil, misuseError{fmt.Sprintf("--days debe estar entre 1 y %d", maximumDays)}
+		return options{}, nil, misuseError{i18n.Errorf("--days debe estar entre 1 y %d", maximumDays)}
 	}
 	if set.NArg() != len(c.params) {
 		return options{}, nil, c.wrongArguments(set.Args())
@@ -125,13 +129,13 @@ func (c command) flagSet(o *options) *flag.FlagSet {
 func (c command) wrongArguments(args []string) error {
 	if c.name == "" {
 		if _, _, err := match(args); err == nil {
-			return misuseError{"escribe el comando antes de las opciones: usage " + args[0] + " ..."}
+			return misuseError{i18n.Errorf("escribe el comando antes de las opciones: usage %s ...", args[0])}
 		}
 	}
-	return misuseError{"uso: " + c.usage()}
+	return misuseError{i18n.Errorf("uso: %s", c.usage())}
 }
 
-func (c command) allowed() string {
+func (c command) allowed() error {
 	var labels []string
 	for _, f := range flagHelp {
 		if slices.Contains(c.flags, f.name) {
@@ -139,24 +143,24 @@ func (c command) allowed() string {
 		}
 	}
 	if len(labels) == 0 {
-		return "no admite opciones"
+		return i18n.Errorf("no admite opciones")
 	}
-	return "admite: " + strings.Join(labels, ", ")
+	return i18n.Errorf("admite: %s", strings.Join(labels, ", "))
 }
 
 func (c command) usage() string {
 	return strings.Join(append(strings.Fields("usage "+c.name), c.params...), " ")
 }
 
-func helpText() string {
+func helpText(language i18n.Language) string {
 	var b strings.Builder
-	b.WriteString("usage muestra el uso de Claude, Codex y Antigravity.\n\n")
+	b.WriteString(language.Text("usage muestra el uso de Claude, Codex y Antigravity.\n\n"))
 	for _, c := range commands() {
-		fmt.Fprintf(&b, "  %-*s%s\n", helpColumn, c.usage(), c.summary)
+		fmt.Fprintf(&b, "  %-*s %s\n", helpColumn, c.usage(), language.Text(c.summary))
 	}
-	b.WriteString("\nOpciones:\n")
+	b.WriteString(language.Text("\nOpciones:\n"))
 	for _, f := range flagHelp {
-		fmt.Fprintf(&b, "  %-*s%s (%s)\n", helpColumn, f.label, f.summary, strings.Join(commandsWith(f.name), ", "))
+		fmt.Fprintf(&b, "  %-*s%s (%s)\n", helpColumn, f.label, language.Text(f.summary), strings.Join(commandsWith(f.name), ", "))
 	}
 	return b.String()
 }

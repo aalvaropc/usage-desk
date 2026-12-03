@@ -64,3 +64,16 @@ func TestProjectName(t *testing.T) {
 		}
 	}
 }
+
+func TestWindowsProjectNamesRespectPathBoundaries(t *testing.T) {
+	for _, tc := range []struct{ dir, home, want string }{
+		{`C:\Users\Alice\github\app\sub`, `C:\Users\Alice`, "~/github/app"},
+		{`c:\users\alice\work`, `C:\Users\Alice`, "~/work"},
+		{`C:\Users\Alice2\work`, `C:\Users\Alice`, `C:\Users\Alice2\work`},
+		{`C:\Users\k\work`, `C:\Users\K`, "~/work"},
+	} {
+		if got := projectName(tc.dir, tc.home); got != tc.want {
+			t.Errorf("%q: %q", tc.dir, got)
+		}
+	}
+}

@@ -1,10 +1,11 @@
 package render
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/aalvaropc/usage-desk/internal/i18n"
 )
 
 const (
@@ -27,67 +28,82 @@ var (
 	months   = [...]string{"ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"}
 )
 
-func decimal(v float64) string {
-	return strings.ReplaceAll(strconv.FormatFloat(v, 'f', 1, 64), ".", ",")
+func (p locale) decimal(v float64) string {
+	value := strconv.FormatFloat(v, 'f', 1, 64)
+	if p.language == i18n.Spanish {
+		return strings.ReplaceAll(value, ".", ",")
+	}
+	return value
 }
 
 func percent(v float64) string {
-	return fmt.Sprintf("%.0f%%", v)
+	return strconv.FormatFloat(v, 'f', 0, 64) + "%"
 }
 
 func share(v float64) string {
 	return percent(percentScale * v)
 }
 
-func quantity(n int64) string {
+func (p locale) quantity(n int64) string {
 	v := float64(n)
 	switch {
 	case v >= billion:
-		return decimal(v/billion) + " mil M"
+		if p.language == i18n.Spanish {
+			return p.decimal(v/billion) + " mil M"
+		}
+		return p.decimal(v/billion) + " B"
 	case v >= million:
-		return decimal(v/million) + " M"
+		return p.decimal(v/million) + " M"
 	case v >= shortFrom:
-		return decimal(v/thousand) + " k"
+		return p.decimal(v/thousand) + " k"
 	}
 	return strconv.FormatInt(n, 10)
 }
 
-func moment(t, now time.Time) string {
+func (p locale) moment(t, now time.Time) string {
 	t = t.In(now.Location())
 	switch t.Format(dayLayout) {
 	case now.Format(dayLayout):
-		return "hoy " + t.Format(clockLayout)
+		return p.format("hoy %s", t.Format(clockLayout))
 	case now.AddDate(0, 0, 1).Format(dayLayout):
-		return "mañana " + t.Format(clockLayout)
+		return p.format("mañana %s", t.Format(clockLayout))
 	}
-	return weekdays[t.Weekday()] + " " + date(t) + " " + t.Format(clockLayout)
+	day := weekdays[t.Weekday()]
+	if p.language != i18n.Spanish {
+		day = t.Format("Mon")
+	}
+	return day + " " + p.date(t) + " " + t.Format(clockLayout)
 }
 
-func date(t time.Time) string {
-	return fmt.Sprintf("%d %s", t.Day(), months[t.Month()-1])
+func (p locale) date(t time.Time) string {
+	month := months[t.Month()-1]
+	if p.language != i18n.Spanish {
+		month = t.Format("Jan")
+	}
+	return p.format("%d %s", t.Day(), month)
 }
 
-func ago(d time.Duration) string {
+func (p locale) ago(d time.Duration) string {
 	switch {
 	case d < time.Minute:
-		return fmt.Sprintf("hace %d s", int(d.Seconds()))
+		return p.format("hace %d s", int(d.Seconds()))
 	case d < time.Hour:
-		return fmt.Sprintf("hace %d min", int(d.Minutes()))
+		return p.format("hace %d min", int(d.Minutes()))
 	}
-	return fmt.Sprintf("hace %d h", int(d.Hours()))
+	return p.format("hace %d h", int(d.Hours()))
 }
 
-func until(d time.Duration) string {
+func (p locale) until(d time.Duration) string {
 	minutes := int(d.Round(time.Minute).Minutes())
 	switch {
 	case minutes < 1:
-		return "ahora"
+		return p.tr("ahora")
 	case minutes < minutesInHour:
-		return fmt.Sprintf("en %d min", minutes)
+		return p.format("en %d min", minutes)
 	case minutes < minutesInDay:
-		return fmt.Sprintf("en %d h %d min", minutes/minutesInHour, minutes%minutesInHour)
+		return p.format("en %d h %d min", minutes/minutesInHour, minutes%minutesInHour)
 	}
-	return fmt.Sprintf("en %d d %d h", minutes/minutesInDay, minutes/minutesInHour%hoursInDay)
+	return p.format("en %d d %d h", minutes/minutesInDay, minutes/minutesInHour%hoursInDay)
 }
 
 func remaining(left float64) string {

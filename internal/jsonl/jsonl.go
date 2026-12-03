@@ -3,9 +3,10 @@ package jsonl
 import (
 	"bufio"
 	"errors"
-	"fmt"
 	"io"
 	"os"
+
+	"github.com/aalvaropc/usage-desk/internal/i18n"
 )
 
 const bufferSize = 1 << 20
@@ -13,7 +14,7 @@ const bufferSize = 1 << 20
 func Each(path string, visit func(line []byte)) error {
 	f, err := os.Open(path)
 	if err != nil {
-		return fmt.Errorf("abrir: %w", err)
+		return i18n.Errorf("abrir: %w", err)
 	}
 	defer f.Close()
 	r := bufio.NewReaderSize(f, bufferSize)
@@ -26,7 +27,7 @@ func Each(path string, visit func(line []byte)) error {
 			return nil
 		}
 		if err != nil {
-			return fmt.Errorf("leer %s: %w", path, err)
+			return i18n.Errorf("leer %s: %w", path, err)
 		}
 	}
 }

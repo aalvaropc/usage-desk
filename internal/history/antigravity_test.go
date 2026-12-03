@@ -80,6 +80,13 @@ func TestAntigravityReadsModelDateOutputAndProject(t *testing.T) {
 	}
 }
 
+func TestWindowsWorkspaceURIsMapToTheHomeDirectory(t *testing.T) {
+	folder, ok := firstFolder(`["file:///C:/Users/Alice/My%20Projects/app"]`)
+	if !ok || projectName(folder, `C:\Users\Alice`) != "~/My Projects/app" {
+		t.Fatalf("folder = %q", folder)
+	}
+}
+
 func TestAntigravityCountsWhatItCannotRead(t *testing.T) {
 	root := t.TempDir()
 	conversation(t, root, "c1", generation(1, 1))

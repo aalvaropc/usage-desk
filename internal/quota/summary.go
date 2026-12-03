@@ -21,9 +21,10 @@ type ModelAlert struct {
 }
 
 type Summary struct {
-	Ranking []Advice
-	Avoid   []Source
-	Models  []ModelAlert
+	Ranking     []Advice
+	Avoid       []Source
+	Models      []ModelAlert
+	Suggestions []Suggestion
 }
 
 func Summarize(sources []Source, now time.Time) Summary {
@@ -43,7 +44,16 @@ func Summarize(sources []Source, now time.Time) Summary {
 			}
 		}
 	}
-	slices.SortStableFunc(out.Ranking, compareAdvice)
+	slices.SortStableFunc(out.Ranking, func(a, b Advice) int {
+		if readyA, readyB := recommendable(a.Source, now), recommendable(b.Source, now); readyA != readyB {
+			if readyA {
+				return -1
+			}
+			return 1
+		}
+		return compareAdvice(a, b)
+	})
+	out.Suggestions = suggestions(sources, out.Ranking, now)
 	return out
 }
 

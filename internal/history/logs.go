@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io/fs"
 	"path/filepath"
 	"runtime"
@@ -12,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/aalvaropc/usage-desk/internal/i18n"
 )
 
 type logFile struct {
@@ -51,7 +52,7 @@ func recentLogs(ctx context.Context, roots []string, since time.Time) ([]logFile
 			return nil
 		})
 		if err != nil {
-			return nil, fmt.Errorf("recorrer registros: %w", err)
+			return nil, i18n.Errorf("recorrer registros: %w", err)
 		}
 	}
 	slices.SortFunc(files, func(a, b logFile) int {
@@ -86,7 +87,7 @@ func readAll[T any](ctx context.Context, files []logFile, read func(logFile) T) 
 	}
 	wg.Wait()
 	if err := ctx.Err(); err != nil {
-		return nil, fmt.Errorf("lectura cancelada: %w", err)
+		return nil, i18n.Errorf("lectura cancelada: %w", err)
 	}
 	return out, nil
 }

@@ -5,11 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/aalvaropc/usage-desk/internal/i18n"
 	"github.com/aalvaropc/usage-desk/internal/process"
 	"github.com/aalvaropc/usage-desk/internal/quota"
 )
 
-var ErrRanAsPrompt = errors.New("el CLI no reconoció /usage como comando")
+var ErrRanAsPrompt = i18n.Errorf("el CLI no reconoció /usage como comando")
 
 type Info struct {
 	Key      string
@@ -25,11 +26,19 @@ type Provider interface {
 }
 
 type Unavailable struct {
-	Status quota.Status
-	Reason string
+	Status   quota.Status
+	Reason   string
+	ReasonES string
 }
 
 func (u *Unavailable) Error() string {
+	return u.Reason
+}
+
+func (u *Unavailable) Localized(l i18n.Language) string {
+	if l == i18n.Spanish && u.ReasonES != "" {
+		return u.ReasonES
+	}
 	return u.Reason
 }
 

@@ -35,6 +35,7 @@ type Source struct {
 	Plan      string    `json:"plan,omitempty"`
 	Status    Status    `json:"status"`
 	Message   string    `json:"message,omitempty"`
+	MessageES string    `json:"message_es,omitempty"`
 	Models    []string  `json:"models,omitempty"`
 	Windows   []Window  `json:"windows,omitempty"`
 	Credits   []Credit  `json:"credits,omitempty"`

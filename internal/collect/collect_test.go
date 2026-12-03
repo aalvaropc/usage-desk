@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -39,6 +40,9 @@ type lab struct {
 
 func newLab(t *testing.T) *lab {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell provider fixtures; native subprocesses are covered in internal/process")
+	}
 	l := &lab{t: t, home: t.TempDir(), bin: t.TempDir(), accounts: []account.Account{{Name: account.MainName}}, timeout: 5 * time.Second}
 	l.cache = filepath.Join(l.home, "cache")
 	t.Setenv("HOME", l.home)
@@ -133,7 +137,7 @@ func TestOneFailureDoesNotHideOthers(t *testing.T) {
 	if s := got["Codex"]; s.Status != quota.StatusError || s.Message == "" {
 		t.Errorf("codex = %+v", s)
 	}
-	if s := got["Antigravity"]; s.Status != quota.StatusError || !strings.Contains(s.Message, "instalado") {
+	if s := got["Antigravity"]; s.Status != quota.StatusError || !strings.Contains(s.Message, "not installed") {
 		t.Errorf("antigravity = %+v", s)
 	}
 }
@@ -155,7 +159,7 @@ func TestSlowCommandsTimeOut(t *testing.T) {
 			if elapsed := time.Since(start); elapsed > 4*time.Second {
 				t.Fatalf("took %v", elapsed)
 			}
-			if got.Status != quota.StatusError || !strings.Contains(got.Message, "tardó") {
+			if got.Status != quota.StatusError || !strings.Contains(got.Message, "took longer") {
 				t.Fatalf("source = %+v", got)
 			}
 		})
@@ -317,7 +321,7 @@ func TestRepeatedAccountIsReported(t *testing.T) {
 	dir := filepath.Join(l.home, ".claude-otra")
 	l.login(dir, "u-1")
 	l.accounts = append(l.accounts, account.Account{Name: "otra", Dir: dir})
-	if s := l.collect()["Claude otra"]; s.Status != quota.StatusError || !strings.Contains(s.Message, "misma cuenta") {
+	if s := l.collect()["Claude otra"]; s.Status != quota.StatusError || !strings.Contains(s.Message, "same account") {
 		t.Fatalf("source = %+v", s)
 	}
 }
@@ -367,7 +371,7 @@ func TestTimeoutIsNotRepeatedRightAway(t *testing.T) {
 	l.script("agy", "exec sleep 20")
 	l.collect()
 	l.timeout = 5 * time.Second
-	if s := l.collect()["Antigravity"]; !strings.Contains(s.Message, "se reintenta") {
+	if s := l.collect()["Antigravity"]; !strings.Contains(s.Message, "retry in") {
 		t.Errorf("source = %+v", s)
 	}
 	if n := l.calls("agy"); n != 1 {

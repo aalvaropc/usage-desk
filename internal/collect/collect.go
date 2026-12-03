@@ -3,17 +3,17 @@ package collect
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"sync"
 	"time"
 
+	"github.com/aalvaropc/usage-desk/internal/i18n"
 	"github.com/aalvaropc/usage-desk/internal/process"
 	"github.com/aalvaropc/usage-desk/internal/provider"
 	"github.com/aalvaropc/usage-desk/internal/quota"
 )
 
-var errBlocked = fmt.Errorf("%w; para reintentar: usage doctor --retry", provider.ErrRanAsPrompt)
+var errBlocked = i18n.Errorf("%w; para reintentar: usage doctor --retry", provider.ErrRanAsPrompt)
 
 type Locator func(binary string) (process.Executable, error)
 
@@ -29,7 +29,11 @@ type timeoutError struct {
 }
 
 func (t timeoutError) Error() string {
-	return fmt.Sprintf("tardó más de %s; se reintenta en %s", t.limit, pauseAfterTimeout)
+	return t.Localized(i18n.English)
+}
+
+func (t timeoutError) Localized(l i18n.Language) string {
+	return l.Format("tardó más de %s; se reintenta en %s", t.limit, pauseAfterTimeout)
 }
 
 type Collector struct {
@@ -63,7 +67,7 @@ func (c Collector) Collect(ctx context.Context, o Options) ([]quota.Source, erro
 	}
 	saveErr := c.Cache.save(entries)
 	if err := ctx.Err(); err != nil {
-		return nil, fmt.Errorf("consulta cancelada: %w", err)
+		return nil, i18n.Errorf("consulta cancelada: %w", err)
 	}
 	return sources, saveErr
 }
@@ -88,7 +92,7 @@ func (c Collector) resolve(ctx context.Context, p provider.Provider, cached entr
 		return c.failed(info, cached, errBlocked)
 	}
 	if wait := cached.PausedTo.Sub(c.Now()); wait > 0 {
-		return c.failed(info, cached, fmt.Errorf("tardó demasiado; se reintenta en %s", wait.Round(time.Second)))
+		return c.failed(info, cached, i18n.Errorf("tardó demasiado; se reintenta en %s", wait.Round(time.Second)))
 	}
 	sources, err := c.fetch(ctx, p, exe.Path)
 	if err != nil {
@@ -128,16 +132,16 @@ func (c Collector) fetch(parent context.Context, p provider.Provider, path strin
 func (c Collector) failed(info provider.Info, cached entry, cause error) outcome {
 	var unavailable *provider.Unavailable
 	if errors.As(cause, &unavailable) {
-		return outcome{notice(info, unavailable.Status, unavailable.Reason), cached.emptied(info.Identity)}
+		return outcome{notice(info, unavailable.Status, unavailable), cached.emptied(info.Identity)}
 	}
 	if old := cached.stale(cause, c.Now()); len(old) > 0 {
 		return outcome{old, cached}
 	}
-	return outcome{notice(info, quota.StatusError, cause.Error()), cached}
+	return outcome{notice(info, quota.StatusError, cause), cached}
 }
 
-func notice(info provider.Info, status quota.Status, reason string) []quota.Source {
+func notice(info provider.Info, status quota.Status, cause error) []quota.Source {
 	s := info.Source
-	s.Status, s.Message = status, reason
+	s.Status, s.Message, s.MessageES = status, cause.Error(), i18n.Message(cause, i18n.Spanish)
 	return []quota.Source{s}
 }
