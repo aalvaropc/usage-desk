@@ -254,7 +254,10 @@ func TestFreshWaiterUsesTheAnswerFromAnOngoingRefresh(t *testing.T) {
 			return nil, ctx.Err()
 		}
 	}}
-	c := Collector{Providers: []provider.Provider{p}, Cache: NewCache(t.TempDir()), Now: time.Now, Locate: func(string) (process.Executable, error) {
+	// Some OS clocks return the same wall-clock timestamp across this entire
+	// exchange. Coalescing must identify a new answer even at equal timestamps.
+	fixed := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	c := Collector{Providers: []provider.Provider{p}, Cache: NewCache(t.TempDir()), Now: func() time.Time { return fixed }, Locate: func(string) (process.Executable, error) {
 		return process.Executable{Path: "test", Fingerprint: "version"}, nil
 	}, Timeout: 5 * time.Second}
 	firstDone := make(chan error, 1)
@@ -267,7 +270,7 @@ func TestFreshWaiterUsesTheAnswerFromAnOngoingRefresh(t *testing.T) {
 	started := make(chan struct{}, 1)
 	waiter := c
 	waiter.Now = func() time.Time {
-		now := time.Now()
+		now := c.Now()
 		select {
 		case started <- struct{}{}:
 		default:

@@ -24,12 +24,13 @@ type Cache struct {
 }
 
 type entry struct {
-	At       time.Time      `json:"at,omitzero"`
-	Identity string         `json:"identity,omitempty"`
-	Sources  []quota.Source `json:"sources,omitempty"`
-	Blocked  string         `json:"blocked,omitempty"`
-	PausedTo time.Time      `json:"paused_to,omitzero"`
-	Failure  *failure       `json:"failure,omitempty"`
+	Generation uint64         `json:"generation,omitempty"`
+	At         time.Time      `json:"at,omitzero"`
+	Identity   string         `json:"identity,omitempty"`
+	Sources    []quota.Source `json:"sources,omitempty"`
+	Blocked    string         `json:"blocked,omitempty"`
+	PausedTo   time.Time      `json:"paused_to,omitzero"`
+	Failure    *failure       `json:"failure,omitempty"`
 }
 
 type failure struct {
@@ -95,7 +96,7 @@ func (e entry) ownedBy(identity string) entry {
 }
 
 func (e entry) emptied(identity string) entry {
-	return entry{Identity: identity, Blocked: e.Blocked, PausedTo: e.PausedTo}
+	return entry{Generation: e.Generation, Identity: identity, Blocked: e.Blocked, PausedTo: e.PausedTo}
 }
 
 func (e entry) unblocked() entry {

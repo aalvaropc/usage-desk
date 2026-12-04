@@ -52,6 +52,10 @@ type outcome struct {
 }
 
 func (c Collector) Collect(ctx context.Context, o Options) ([]quota.Source, error) {
+	var observed map[string]entry
+	if o.Fresh && !o.Background {
+		observed = c.Cache.load()
+	}
 	started := c.Now()
 	lock, locked, lockErr := c.Cache.lock(ctx, o.Background)
 	if lock != nil {
@@ -71,7 +75,7 @@ func (c Collector) Collect(ctx context.Context, o Options) ([]quota.Source, erro
 	var wg sync.WaitGroup
 	for i, p := range c.Providers {
 		wg.Go(func() {
-			outcomes[i] = c.resolve(ctx, p, cached[p.Info().Key], o, started)
+			outcomes[i] = c.resolve(ctx, p, cached[p.Info().Key], o, started, observed[p.Info().Key].Generation)
 		})
 	}
 	wg.Wait()
@@ -91,7 +95,7 @@ func (c Collector) Collect(ctx context.Context, o Options) ([]quota.Source, erro
 	return sources, saveErr
 }
 
-func (c Collector) resolve(ctx context.Context, p provider.Provider, cached entry, o Options, started time.Time) outcome {
+func (c Collector) resolve(ctx context.Context, p provider.Provider, cached entry, o Options, started time.Time, observedGeneration uint64) outcome {
 	info := p.Info()
 	cached = cached.ownedBy(info.Identity)
 	if o.Retry {
@@ -102,7 +106,8 @@ func (c Collector) resolve(ctx context.Context, p provider.Provider, cached entr
 	}
 	// A foreground --fresh call may have waited for another process. Its new
 	// answer already satisfies this request; do not repeat the network query.
-	if (!o.Fresh || cached.At.After(started)) && cached.reusable(c.Now()) {
+	// Generations also distinguish answers when the system clock has not ticked.
+	if (!o.Fresh || cached.Generation > observedGeneration || cached.At.After(started)) && cached.reusable(c.Now()) {
 		return outcome{cached.Sources, cached}
 	}
 	exe, err := c.Locate(info.Binary)
@@ -122,7 +127,7 @@ func (c Collector) resolve(ctx context.Context, p provider.Provider, cached entr
 	if err != nil {
 		return c.failed(info, c.guarded(ctx, cached, exe, err), err)
 	}
-	return outcome{sources, entry{At: c.Now(), Identity: info.Identity, Sources: sources}}
+	return outcome{sources, entry{Generation: cached.Generation + 1, At: c.Now(), Identity: info.Identity, Sources: sources}}
 }
 
 func (c Collector) guarded(ctx context.Context, e entry, exe process.Executable, cause error) entry {
