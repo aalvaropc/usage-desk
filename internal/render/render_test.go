@@ -366,3 +366,30 @@ func TestJSONListsAreNeverNull(t *testing.T) {
 		t.Fatalf("json = %s", b.String())
 	}
 }
+
+func TestRefreshingSnapshotNeverRecommendsStaleQuota(t *testing.T) {
+	s := claudeSource()
+	s.Stale = true
+	s.Message = "refreshing in the background"
+	r := report.NewLimits([]quota.Source{s}, now)
+	r.Refreshing = true
+	var b bytes.Buffer
+	if err := (Text{}).Limits(&b, r); err != nil {
+		t.Fatal(err)
+	}
+	lineWith(t, b.String(), "REFRESHING", "last reading")
+	if strings.Contains(b.String(), "USE NOW") || strings.Contains(b.String(), "not enough") || strings.Contains(b.String(), "none: all") {
+		t.Fatal(b.String())
+	}
+	b.Reset()
+	if err := (JSON{}).Limits(&b, r); err != nil {
+		t.Fatal(err)
+	}
+	var dto limitsDTO
+	if err := json.Unmarshal(b.Bytes(), &dto); err != nil {
+		t.Fatal(err)
+	}
+	if !dto.Refreshing || len(dto.Ranking) != 0 || len(dto.Suggestions) != 0 || dto.Sources[0].Windows[0].Pace != nil {
+		t.Fatal(b.String())
+	}
+}

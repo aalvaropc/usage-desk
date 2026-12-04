@@ -72,6 +72,18 @@ func TestAppendSkipsRepeatedRecentReadings(t *testing.T) {
 	}
 }
 
+func TestReusingAnAnswerDoesNotCreateANewObservation(t *testing.T) {
+	s := newStore(t)
+	answer := source(10)
+	answer.FetchedAt = start
+	s.mustAppend(t, start, answer)
+	s.mustAppend(t, start.Add(20*time.Minute), answer)
+	got := s.mustLoad(t)
+	if len(got) != 1 || !got[0].Time.Equal(start) {
+		t.Fatalf("cached observation was recorded again: %+v", got)
+	}
+}
+
 func TestAppendIgnoresStaleAndFailedSources(t *testing.T) {
 	s := newStore(t)
 	stale, failed := source(1), source(2)

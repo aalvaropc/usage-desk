@@ -7,9 +7,10 @@ import (
 )
 
 type Limits struct {
-	At      time.Time
-	Sources []quota.Source
-	Summary quota.Summary
+	At         time.Time
+	Sources    []quota.Source
+	Summary    quota.Summary
+	Refreshing bool
 }
 
 func NewLimits(sources []quota.Source, now time.Time) Limits {

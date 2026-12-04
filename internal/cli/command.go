@@ -69,7 +69,7 @@ var flagHelp = []struct {
 }{
 	{flagJSON, "--json", "salida en JSON"},
 	{flagDetails, "--details", "añade los modelos de cada grupo y el ritmo exacto"},
-	{flagFresh, "--fresh", "ignora los datos de hace menos de un minuto"},
+	{flagFresh, "--fresh", "espera una lectura nueva en vez de mostrar la caché"},
 	{flagDays, "--days N", "periodo en días"},
 	{flagRetry, "--retry", "vuelve a consultar las fuentes bloqueadas o en pausa"},
 }

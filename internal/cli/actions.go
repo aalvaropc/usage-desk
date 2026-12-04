@@ -27,7 +27,37 @@ const (
 )
 
 func (a *app) limits(ctx context.Context, _ []string) error {
-	r, err := a.collect(ctx, a.providers(), collect.Options{Fresh: a.options.fresh})
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	providers := a.providers()
+	if a.env.Getenv(backgroundRefreshEnv) == "1" {
+		_, err := a.collect(ctx, providers, collect.Options{Background: true})
+		return err
+	}
+	if !a.options.fresh {
+		if sources, refresh, ok := a.collector(providers).Snapshot(); ok {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if refresh {
+				if err := a.startRefresh(); err != nil {
+					a.warn(err)
+				} else {
+					r := report.NewLimits(sources, a.env.Now())
+					r.Refreshing = true
+					return a.renderer().Limits(a.env.Out, r)
+				}
+			} else {
+				r := report.NewLimits(sources, a.env.Now())
+				if err := a.renderer().Limits(a.env.Out, r); err != nil {
+					return err
+				}
+				return requireLive(r)
+			}
+		}
+	}
+	r, err := a.collect(ctx, providers, collect.Options{Fresh: a.options.fresh})
 	if err != nil {
 		return err
 	}
@@ -136,21 +166,24 @@ func (a *app) providers() []provider.Provider {
 	return append(claude.New(a.claude, runner, a.env.Now), codex.New(runner), antigravity.New(runner))
 }
 
-func (a *app) collect(ctx context.Context, providers []provider.Provider, o collect.Options) (report.Limits, error) {
-	collector := collect.Collector{
+func (a *app) collector(providers []provider.Provider) collect.Collector {
+	return collect.Collector{
 		Providers: providers,
 		Cache:     collect.NewCache(a.paths.cache),
 		Locate:    process.Locate,
 		Now:       a.env.Now,
 		Timeout:   queryTimeout,
+		Record:    readings.NewStore(a.paths.readings).Append,
 	}
-	sources, err := collector.Collect(ctx, o)
+}
+
+func (a *app) collect(ctx context.Context, providers []provider.Provider, o collect.Options) (report.Limits, error) {
+	sources, err := a.collector(providers).Collect(ctx, o)
 	if ctx.Err() != nil {
 		return report.Limits{}, err
 	}
 	a.warn(err)
 	now := a.env.Now()
-	a.warn(readings.NewStore(a.paths.readings).Append(sources, now))
 	return report.NewLimits(sources, now), nil
 }
 
