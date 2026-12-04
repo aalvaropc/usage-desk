@@ -42,10 +42,22 @@ Run `usage help` for every command and option. All reports accept `--json`.
 
 ```sh
 usage --details       # Include model groups and the exact pace
-usage --fresh         # Bypass the one-minute cache
+usage --fresh         # Wait for freshly queried quotas
 usage models --days 7
 usage doctor --retry  # Retry a blocked or paused source
 ```
+
+## Response time and cached readings
+
+With an existing reading, `usage` prints it immediately. Readings less than one minute old are reused. Older readings, up to 24 hours old, are marked as stale while a detached worker refreshes them in the background. Run `usage` again after a few seconds to see the new data, or use `usage --fresh` to wait for it.
+
+Stale sources are excluded from recommendations and pace estimates. Windows that have already reset and free-reset credits that have expired are removed from cached output. A changed Claude account never reuses another account's cache. When no usable cache exists, the first query waits for the provider CLIs.
+
+Concurrent refreshes share a process lock, so repeated invocations do not start duplicate provider queries or overwrite each other's cache updates. `usage --fresh` can wait for a refresh already in progress and use its new answer. `usage doctor` continues to query synchronously, and `usage doctor --retry` explicitly clears blocked or paused sources.
+
+Background query failures remain visible in the next report and are retried after 30 seconds. `usage --fresh` bypasses this short error cache. Timeout pauses and blocked commands retain their existing safeguards.
+
+JSON limit reports include `refreshing`, source-level `stale`, and `fetched_at` fields to distinguish a cached response from a new observation. Reading the cache does not add artificial observations to history.
 
 ## Language
 

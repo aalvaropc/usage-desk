@@ -30,7 +30,14 @@ func Write(path string, data []byte) (err error) {
 	if err := tmp.Close(); err != nil {
 		return i18n.Errorf("cerrar %s: %w", path, err)
 	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return i18n.Errorf("reemplazar %s: %w", path, err)
+	}
+	defer root.Close()
+	// Root.Rename uses POSIX replacement semantics where available on Windows,
+	// allowing cache readers to finish reading the old file during replacement.
+	if err := root.Rename(filepath.Base(tmp.Name()), filepath.Base(path)); err != nil {
 		return i18n.Errorf("reemplazar %s: %w", path, err)
 	}
 	return nil

@@ -20,8 +20,9 @@ type Locator func(binary string) (process.Executable, error)
 const pauseAfterTimeout = 5 * time.Minute
 
 type Options struct {
-	Fresh bool
-	Retry bool
+	Fresh      bool
+	Retry      bool
+	Background bool
 }
 
 type timeoutError struct {
@@ -42,6 +43,7 @@ type Collector struct {
 	Locate    Locator
 	Now       func() time.Time
 	Timeout   time.Duration
+	Record    func([]quota.Source, time.Time) error
 }
 
 type outcome struct {
@@ -50,12 +52,26 @@ type outcome struct {
 }
 
 func (c Collector) Collect(ctx context.Context, o Options) ([]quota.Source, error) {
+	started := c.Now()
+	lock, locked, lockErr := c.Cache.lock(ctx, o.Background)
+	if lock != nil {
+		defer lock.Close()
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if o.Background && (lockErr != nil || !locked) {
+		return nil, lockErr
+	}
+	if o.Background {
+		o.Fresh, o.Retry = false, false
+	}
 	cached := c.Cache.load()
 	outcomes := make([]outcome, len(c.Providers))
 	var wg sync.WaitGroup
 	for i, p := range c.Providers {
 		wg.Go(func() {
-			outcomes[i] = c.resolve(ctx, p, cached[p.Info().Key], o)
+			outcomes[i] = c.resolve(ctx, p, cached[p.Info().Key], o, started)
 		})
 	}
 	wg.Wait()
@@ -65,14 +81,17 @@ func (c Collector) Collect(ctx context.Context, o Options) ([]quota.Source, erro
 		sources = append(sources, outcomes[i].sources...)
 		entries[p.Info().Key] = outcomes[i].entry
 	}
-	saveErr := c.Cache.save(entries)
+	saveErr := errors.Join(lockErr, c.Cache.save(entries))
+	if c.Record != nil {
+		saveErr = errors.Join(saveErr, c.Record(sources, c.Now()))
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, i18n.Errorf("consulta cancelada: %w", err)
 	}
 	return sources, saveErr
 }
 
-func (c Collector) resolve(ctx context.Context, p provider.Provider, cached entry, o Options) outcome {
+func (c Collector) resolve(ctx context.Context, p provider.Provider, cached entry, o Options, started time.Time) outcome {
 	info := p.Info()
 	cached = cached.ownedBy(info.Identity)
 	if o.Retry {
@@ -81,7 +100,9 @@ func (c Collector) resolve(ctx context.Context, p provider.Provider, cached entr
 	if err := p.Ready(); err != nil {
 		return c.failed(info, cached, err)
 	}
-	if !o.Fresh && cached.reusable(c.Now()) {
+	// A foreground --fresh call may have waited for another process. Its new
+	// answer already satisfies this request; do not repeat the network query.
+	if (!o.Fresh || cached.At.After(started)) && cached.reusable(c.Now()) {
 		return outcome{cached.Sources, cached}
 	}
 	exe, err := c.Locate(info.Binary)
@@ -94,14 +115,25 @@ func (c Collector) resolve(ctx context.Context, p provider.Provider, cached entr
 	if wait := cached.PausedTo.Sub(c.Now()); wait > 0 {
 		return c.failed(info, cached, i18n.Errorf("tardó demasiado; se reintenta en %s", wait.Round(time.Second)))
 	}
+	if !o.Fresh && cached.recentFailure(exe.Fingerprint, c.Now()) {
+		return c.cachedFailure(info, cached)
+	}
 	sources, err := c.fetch(ctx, p, exe.Path)
 	if err != nil {
-		return c.failed(info, c.guarded(cached, exe, err), err)
+		return c.failed(info, c.guarded(ctx, cached, exe, err), err)
 	}
 	return outcome{sources, entry{At: c.Now(), Identity: info.Identity, Sources: sources}}
 }
 
-func (c Collector) guarded(e entry, exe process.Executable, cause error) entry {
+func (c Collector) guarded(ctx context.Context, e entry, exe process.Executable, cause error) entry {
+	e.Failure = nil
+	if ctx.Err() == nil && !errors.Is(cause, context.Canceled) {
+		e.Failure = &failure{At: c.Now(), Fingerprint: exe.Fingerprint, Status: quota.StatusError, Message: cause.Error(), MessageES: i18n.Message(cause, i18n.Spanish)}
+		var unavailable *provider.Unavailable
+		if errors.As(cause, &unavailable) {
+			e.Failure.Status = unavailable.Status
+		}
+	}
 	var timeout timeoutError
 	switch {
 	case errors.Is(cause, provider.ErrRanAsPrompt):
@@ -132,12 +164,21 @@ func (c Collector) fetch(parent context.Context, p provider.Provider, path strin
 func (c Collector) failed(info provider.Info, cached entry, cause error) outcome {
 	var unavailable *provider.Unavailable
 	if errors.As(cause, &unavailable) {
-		return outcome{notice(info, unavailable.Status, unavailable), cached.emptied(info.Identity)}
+		empty := cached.emptied(info.Identity)
+		empty.Failure = cached.Failure
+		return outcome{notice(info, unavailable.Status, unavailable), empty}
 	}
 	if old := cached.stale(cause, c.Now()); len(old) > 0 {
 		return outcome{old, cached}
 	}
 	return outcome{notice(info, quota.StatusError, cause), cached}
+}
+
+func (c Collector) cachedFailure(info provider.Info, cached entry) outcome {
+	if cached.Failure.Status != quota.StatusError {
+		return outcome{notice(info, cached.Failure.Status, cached.Failure), cached}
+	}
+	return c.failed(info, cached, cached.Failure)
 }
 
 func notice(info provider.Info, status quota.Status, cause error) []quota.Source {

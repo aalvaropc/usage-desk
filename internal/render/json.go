@@ -62,6 +62,7 @@ type alertDTO struct {
 type limitsDTO struct {
 	Version     int             `json:"version"`
 	Generated   time.Time       `json:"generated_at"`
+	Refreshing  bool            `json:"refreshing"`
 	Sources     []sourceDTO     `json:"sources"`
 	Ranking     []adviceDTO     `json:"ranking"`
 	Avoid       []alertDTO      `json:"avoid"`
@@ -179,8 +180,9 @@ func (JSON) Doctor(w io.Writer, r report.Doctor) error {
 
 func newLimitsDTO(r report.Limits) limitsDTO {
 	return limitsDTO{
-		Version:   schemaVersion,
-		Generated: r.At,
+		Version:    schemaVersion,
+		Generated:  r.At,
+		Refreshing: r.Refreshing,
 		Suggestions: convert(r.Summary.Suggestions, func(s quota.Suggestion) suggestionDTO {
 			d := suggestionDTO{Reason: s.Reason, Source: s.Source.ID, Key: s.Window.Key(), Left: s.Window.Left(), ResetsAt: s.Window.ResetsAt, From: s.From.ID}
 			if s.From.ID != "" {
@@ -207,8 +209,14 @@ func newSourceDTO(s quota.Source, now time.Time) sourceDTO {
 	return sourceDTO{
 		ID: s.ID, Vendor: s.Vendor, Name: s.Name, Plan: s.Plan, Status: s.Status, Stale: s.Stale,
 		Message: s.Message, Command: s.Command, FetchedAt: s.FetchedAt,
-		Models:  convert(s.Models, same),
-		Windows: convert(s.Windows, func(w quota.Window) windowDTO { return newWindowDTO(w, now) }),
+		Models: convert(s.Models, same),
+		Windows: convert(s.Windows, func(w quota.Window) windowDTO {
+			d := newWindowDTO(w, now)
+			if s.Stale {
+				d.Pace, d.Outlook = nil, quota.OutlookUnknown
+			}
+			return d
+		}),
 		Credits: convert(s.Credits, func(c quota.Credit) creditDTO { return creditDTO{c.ExpiresAt} }),
 	}
 }

@@ -124,9 +124,13 @@ func unseen(previous []Reading, sources []quota.Source, now time.Time) []Reading
 			continue
 		}
 		for _, w := range s.Windows {
-			r := Reading{Time: now.UTC(), Source: s.ID, Name: s.Name, Key: w.Key(), Used: w.Used, Resets: w.ResetsAt}
+			observedAt := s.FetchedAt
+			if observedAt.IsZero() {
+				observedAt = now
+			}
+			r := Reading{Time: observedAt.UTC(), Source: s.ID, Name: s.Name, Key: w.Key(), Used: w.Used, Resets: w.ResetsAt}
 			p, seen := last[r.Series()]
-			if seen && p.Used == r.Used && now.Sub(p.Time) < repeatAfter {
+			if seen && (!r.Time.After(p.Time) || (p.Used == r.Used && p.Resets.Equal(r.Resets) && r.Time.Sub(p.Time) < repeatAfter)) {
 				continue
 			}
 			out = append(out, r)

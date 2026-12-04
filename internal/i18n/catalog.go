@@ -1,7 +1,10 @@
 package i18n
 
 var english = map[string]string{
-	"%d archivos ilegibles en el historial de Codex": "%d unreadable files in Codex history",
+	"actualizando en segundo plano": "refreshing in the background",
+	"ACTUALIZANDO":                  "REFRESHING",
+	"Mostrando la última lectura. Ejecuta usage de nuevo en unos segundos o usa usage --fresh para esperar.": "Showing the last reading. Run usage again in a few seconds or use usage --fresh to wait.",
+	"%d archivos ilegibles en el historial de Codex":                                                         "%d unreadable files in Codex history",
 	"escribir JSON: %w": "write JSON: %w",
 	"idioma":            "language",
 	"argumento no compatible con un lanzador de Windows": "argument is not supported by a Windows batch launcher",
@@ -101,7 +104,7 @@ var english = map[string]string{
 	"muestra la configuración":                                                     "show configuration",
 	"salida en JSON":                                                               "JSON output",
 	"añade los modelos de cada grupo y el ritmo exacto":                            "include group models and exact pace",
-	"ignora los datos de hace menos de un minuto":                                  "bypass data cached for less than a minute",
+	"espera una lectura nueva en vez de mostrar la caché":                          "wait for a fresh reading instead of displaying cached data",
 	"periodo en días":                                                              "period in days",
 	"vuelve a consultar las fuentes bloqueadas o en pausa":                         "retry blocked or paused sources",
 	"comando no reconocido: %s":                                                    "unknown command: %s",

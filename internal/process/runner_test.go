@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -18,6 +19,17 @@ func TestProcessHelper(t *testing.T) {
 		return
 	}
 	switch os.Getenv("USAGE_PROCESS_MODE") {
+	case "detached":
+		marker := os.Getenv("USAGE_PROCESS_MARKER")
+		_ = os.WriteFile(marker, []byte("started"), 0o600)
+		deadline := time.Now().Add(4 * time.Second)
+		for time.Now().Before(deadline) {
+			if _, err := os.Stat(marker + ".release"); err == nil {
+				_ = os.WriteFile(marker+".finished", []byte("done"), 0o600)
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
 	case "args":
 		for i, arg := range os.Args {
 			if arg == "--" {
@@ -34,6 +46,27 @@ func TestProcessHelper(t *testing.T) {
 		fmt.Print("quota response")
 	}
 	os.Exit(0)
+}
+
+func TestDetachedProcessRunsWithoutWaitingForCompletion(t *testing.T) {
+	marker := filepath.Join(t.TempDir(), "worker")
+	cmd := helperCommand(t, "detached")
+	cmd.Env = append(cmd.Env, "USAGE_PROCESS_MARKER="+marker)
+	t.Cleanup(func() { _ = os.WriteFile(marker+".release", nil, 0o600) })
+	if err := (Runner{}).StartDetached(cmd); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(marker+".release", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, err := os.Stat(marker + ".finished"); err == nil {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("worker did not complete independently of launch")
 }
 
 func helperCommand(t *testing.T, mode string) Command {

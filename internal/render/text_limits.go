@@ -71,7 +71,10 @@ func (t Text) Limits(w io.Writer, r report.Limits) error {
 }
 
 func (p *page) summary(r report.Limits) {
-	if len(r.Summary.Ranking) == 0 {
+	if r.Refreshing {
+		p.tag(p.tr("ACTUALIZANDO"), cyan, p.tr("Mostrando la última lectura. Ejecuta usage de nuevo en unos segundos o usa usage --fresh para esperar."))
+	}
+	if len(r.Summary.Ranking) == 0 && !r.Refreshing {
 		p.tag(p.tr("USA AHORA"), red, p.tr("ninguna: todas están casi agotadas o no responden"))
 	}
 	for i, a := range r.Summary.Ranking {
@@ -111,7 +114,7 @@ func (p *page) source(s quota.Source, now time.Time) {
 		p.line(p.style.paint(yellow, p.format("  dato de %s: %s", p.ago(now.Sub(s.FetchedAt)), clean(p.sourceMessage(s)))))
 	}
 	for _, w := range byDuration(s.Windows) {
-		p.window(s.Vendor, w, now)
+		p.window(s.Vendor, w, now, !s.Stale)
 	}
 	if len(s.Credits) > 0 {
 		p.line(p.style.paint(cyan, "  + "+p.creditText(s.Credits, now)))
@@ -121,7 +124,7 @@ func (p *page) source(s quota.Source, now time.Time) {
 	}
 }
 
-func (p *page) window(vendor quota.Vendor, w quota.Window, now time.Time) {
+func (p *page) window(vendor quota.Vendor, w quota.Window, now time.Time, trusted bool) {
 	soon, when := p.tr("sin fecha"), ""
 	switch {
 	case w.Untouched():
@@ -131,8 +134,11 @@ func (p *page) window(vendor quota.Vendor, w quota.Window, now time.Time) {
 	}
 	gauge := cell(bar(w.Left())+" "+number(remaining(w.Left()), valueWidth), leftWidth)
 	outlook := w.Outlook(now)
+	if !trusted {
+		outlook = quota.OutlookUnknown
+	}
 	verdict := p.style.paint(outlookColors[outlook], p.tr(outlookNames[outlook]))
-	if pace, ok := w.Pace(now); ok && p.style.Details {
+	if pace, ok := w.Pace(now); ok && p.style.Details && trusted {
 		verdict += p.style.paint(dim, " ("+p.decimal(pace)+"x)")
 	}
 	p.line(
@@ -262,7 +268,7 @@ func byDuration(windows []quota.Window) []quota.Window {
 func oldestAnswer(r report.Limits) time.Duration {
 	var oldest time.Duration
 	for _, s := range r.Sources {
-		if s.Live() {
+		if s.Live() || (r.Refreshing && s.Status == quota.StatusOK) {
 			oldest = max(oldest, r.At.Sub(s.FetchedAt))
 		}
 	}

@@ -2,7 +2,7 @@ package collect
 
 import (
 	"encoding/json"
-	"os"
+	"io"
 	"path/filepath"
 	"time"
 
@@ -12,10 +12,11 @@ import (
 )
 
 const (
-	cacheVersion = 2
-	cacheName    = "cache.json"
-	reuseFor     = time.Minute
-	staleFor     = 24 * time.Hour
+	cacheVersion      = 2
+	cacheName         = "cache.json"
+	reuseFor          = time.Minute
+	staleFor          = 24 * time.Hour
+	retryFailureAfter = 30 * time.Second
 )
 
 type Cache struct {
@@ -28,6 +29,31 @@ type entry struct {
 	Sources  []quota.Source `json:"sources,omitempty"`
 	Blocked  string         `json:"blocked,omitempty"`
 	PausedTo time.Time      `json:"paused_to,omitzero"`
+	Failure  *failure       `json:"failure,omitempty"`
+}
+
+type failure struct {
+	At          time.Time    `json:"at"`
+	Fingerprint string       `json:"fingerprint"`
+	Status      quota.Status `json:"status"`
+	Message     string       `json:"message"`
+	MessageES   string       `json:"message_es"`
+}
+
+func (f *failure) Error() string { return f.Message }
+func (f *failure) Localized(l i18n.Language) string {
+	if l == i18n.Spanish {
+		return f.MessageES
+	}
+	return f.Message
+}
+
+func (e entry) recentFailure(fingerprint string, now time.Time) bool {
+	if e.Failure == nil || e.Failure.Fingerprint != fingerprint {
+		return false
+	}
+	age := now.Sub(e.Failure.At)
+	return age >= 0 && age < retryFailureAfter
 }
 
 type cacheFile struct {
@@ -41,7 +67,12 @@ func NewCache(dir string) Cache {
 
 func (c Cache) load() map[string]entry {
 	var file cacheFile
-	raw, err := os.ReadFile(c.path)
+	f, err := openCache(c.path)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	raw, err := io.ReadAll(f)
 	if err != nil || json.Unmarshal(raw, &file) != nil || file.Version != cacheVersion {
 		return nil
 	}
@@ -69,11 +100,22 @@ func (e entry) emptied(identity string) entry {
 
 func (e entry) unblocked() entry {
 	e.Blocked, e.PausedTo = "", time.Time{}
+	e.Failure = nil
 	return e
 }
 
 func (e entry) reusable(now time.Time) bool {
-	return len(e.Sources) > 0 && e.youngerThan(reuseFor, now)
+	if len(e.Sources) == 0 || !e.youngerThan(reuseFor, now) {
+		return false
+	}
+	for _, s := range e.Sources {
+		for _, w := range s.Windows {
+			if w.Expired(now) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func (e entry) stale(cause error, now time.Time) []quota.Source {
@@ -93,7 +135,18 @@ func (e entry) stale(cause error, now time.Time) []quota.Source {
 		}
 		s.Windows, s.Stale, s.Message = alive, true, cause.Error()
 		s.MessageES = i18n.Message(cause, i18n.Spanish)
+		s.Credits = unexpiredCredits(s.Credits, now)
 		out = append(out, s)
+	}
+	return out
+}
+
+func unexpiredCredits(credits []quota.Credit, now time.Time) []quota.Credit {
+	var out []quota.Credit
+	for _, credit := range credits {
+		if credit.ExpiresAt.IsZero() || credit.ExpiresAt.After(now) {
+			out = append(out, credit)
+		}
 	}
 	return out
 }
