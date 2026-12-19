@@ -22,7 +22,8 @@ const (
 
 var (
 	limitStart  = regexp.MustCompile(`(?m)^Current (?:session|week)\b.*$`)
-	limitLine   = regexp.MustCompile(`^Current (session|week)(?: \(([^)]+)\))?: (\d+(?:\.\d+)?)% used(?: · resets (.+?) \(([^)]+)\))?\s*$`)
+	limitLine   = regexp.MustCompile(`^Current (session|week)(?: \(([^)]+)\))?: (\d+(?:\.\d+)?)% used((?: · [^·]+)*)$`)
+	resetDetail = regexp.MustCompile(`^resets (.+?) \(([^)]+)\)$`)
 	dateLayouts = []string{"Jan 2, 3:04PM", "Jan 2, 3PM"}
 	hourLayouts = []string{"3:04PM", "3PM"}
 )
@@ -55,14 +56,36 @@ func parse(raw []byte, now time.Time) ([]quota.Window, error) {
 		if m == nil {
 			return nil, i18n.Errorf("línea de límite de Claude no reconocida")
 		}
+		reset, zone, ok := resetIn(m[4])
+		if !ok {
+			return nil, i18n.Errorf("línea de límite de Claude no reconocida")
+		}
 		w, err := parseWindow(m[1], m[2], m[3])
 		if err != nil {
 			return nil, err
 		}
-		w.ResetsAt = parseReset(m[4], m[5], now)
+		w.ResetsAt = parseReset(reset, zone, now)
 		windows = append(windows, w)
 	}
 	return windows, nil
+}
+
+// resetIn finds the "resets … (zone)" detail among those that follow the
+// percentage. Claude also lists others, such as the elapsed part of the
+// window, and their order is not fixed.
+func resetIn(details string) (text, zone string, ok bool) {
+	for part := range strings.SplitSeq(details, "·") {
+		part = strings.TrimSpace(part)
+		if !strings.HasPrefix(part, "resets ") {
+			continue
+		}
+		m := resetDetail.FindStringSubmatch(part)
+		if m == nil {
+			return "", "", false
+		}
+		return m[1], m[2], true
+	}
+	return "", "", true
 }
 
 func parseWindow(span, scope, percent string) (quota.Window, error) {
