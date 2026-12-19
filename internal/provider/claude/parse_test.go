@@ -54,6 +54,25 @@ func TestParseReadsEveryWindow(t *testing.T) {
 	}
 }
 
+func TestParseSkipsDetailsBeforeTheReset(t *testing.T) {
+	text := "Current session: 15% used · 1h 10m of 5h · resets Dec 1, 1am (America/Lima)\nCurrent week (all models): 52% used · day 4 of 7 · resets Dec 4, 3am (America/Lima)\nCurrent week (Fable): 53% used · day 4 of 7"
+	want := []quota.Window{
+		{Used: 15, Duration: quota.FiveHours, ResetsAt: time.Date(2026, 12, 1, 1, 0, 0, 0, lima)},
+		{Used: 52, Duration: quota.Week, ResetsAt: time.Date(2026, 12, 4, 3, 0, 0, 0, lima)},
+		{Used: 53, Duration: quota.Week, Model: "Fable"},
+	}
+	got := parseText(t, text, now)
+	if len(got) != len(want) {
+		t.Fatalf("windows = %+v", got)
+	}
+	for i, w := range want {
+		g := got[i]
+		if g.Key() != w.Key() || g.Used != w.Used || !g.ResetsAt.Equal(w.ResetsAt) {
+			t.Errorf("window %d = %+v, want %+v", i, g, w)
+		}
+	}
+}
+
 func TestParseInfersYear(t *testing.T) {
 	at := time.Date(2026, 12, 30, 12, 0, 0, 0, lima)
 	got := parseText(t, "Current week (all models): 5% used · resets Jan 3, 7am (America/Lima)", at)
@@ -105,7 +124,7 @@ func TestParseRejectsInvalidJSON(t *testing.T) {
 }
 
 func TestParseRejectsLimitLinesItDoesNotUnderstand(t *testing.T) {
-	for _, line := range []string{"Current week (all models): 48% used · resets Dec 4, 7am", "Current week (all models): <1% used", "Current session: unlimited"} {
+	for _, line := range []string{"Current week (all models): 48% used · resets Dec 4, 7am", "Current week (all models): 48% used · day 4 of 7 · resets Dec 4, 7am", "Current week (all models): <1% used", "Current session: unlimited"} {
 		text := "Current session: 80% used\n" + line
 		if got, err := parse(usage(t, answer{Command: usageCommand, Result: text}), now); err == nil {
 			t.Errorf("%q = %+v", line, got)
