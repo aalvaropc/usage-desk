@@ -1,7 +1,6 @@
 package quota
 
 import (
-	"math"
 	"slices"
 	"time"
 )
@@ -78,7 +77,7 @@ func suggestions(sources []Source, ranking []Advice, now time.Time) []Suggestion
 }
 
 func recommendable(s Source, now time.Time) bool {
-	if !s.Live() || s.State() != StateAvailable {
+	if !s.Live() || s.StateAt(now) != StateAvailable {
 		return false
 	}
 	for _, w := range s.Windows {
@@ -99,22 +98,21 @@ func pressuredSource(sources []Source, now time.Time) (Source, Window, bool) {
 	var window Window
 	var pressure float64
 	for _, s := range sources {
-		if !s.Live() {
+		if !s.Live() || s.StateAt(now) == StateExhausted {
 			continue
 		}
+		longest, _ := s.Longest()
 		for _, w := range s.Windows {
-			if w.Model != "" || w.Expired(now) {
+			if w.Model != "" || w.Expired(now) || w.Left() <= 0 {
 				continue
 			}
 			p := 0.0
-			if w.Left() < lowBelow {
+			comfortableShort := longest.Duration > w.Duration && w.Left() >= criticalBelow && w.Outlook(now) == OutlookEnough
+			if w.Left() < lowBelow && !comfortableShort {
 				p = 1 + w.Used/fullPercent
 			}
 			if pace, ok := w.Pace(now); ok && pace > fastPace {
 				p = max(p, pace)
-			}
-			if w.Left() == 0 {
-				p = math.Inf(1)
 			}
 			if p > pressure {
 				source, window, pressure = s, w, p

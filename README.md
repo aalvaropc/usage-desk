@@ -61,7 +61,7 @@ In JSON, `refreshing`, `stale` and `fetched_at` tell a cached reading from a new
 | `NOTE` | A model-specific limit has less than 25% left |
 | `USE SOON` | At least 25% of the weekly limit is left and it resets within 48 hours |
 | `USE MORE` | At least a quarter of the week has passed and usage is at most half the proportional budget |
-| `SPREAD USAGE` | Move work from a subscription with less than 25% left, or more than 10% ahead of pace, to one with room |
+| `SPREAD USAGE` | Move work from an active subscription with less than 25% left (unless a short window is on pace), or more than 10% ahead of pace, to one with room |
 
 `AT THIS PACE` says whether the quota lasts until the reset at the average pace since the cycle began.
 

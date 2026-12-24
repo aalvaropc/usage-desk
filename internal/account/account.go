@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	MainName     = "principal"
+	MainName     = "main"
 	configFile   = ".claude.json"
 	folderEnv    = "CLAUDE_CONFIG_DIR"
 	planPrefix   = "claude_"

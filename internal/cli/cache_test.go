@@ -29,8 +29,8 @@ func cachedSandbox(t *testing.T) (sandbox, time.Time) {
 		t.Fatal(err)
 	}
 	id := account.Hash("test-account|test-org")
-	source := quota.Source{ID: "claude:" + id, Vendor: quota.Claude, Name: "Claude principal", Status: quota.StatusOK, FetchedAt: now.Add(-5 * time.Minute), Windows: []quota.Window{{Used: 40, Duration: quota.Week, ResetsAt: now.Add(3 * 24 * time.Hour)}}}
-	raw, err := json.Marshal(map[string]any{"version": 2, "entries": map[string]any{"claude:principal": map[string]any{"at": source.FetchedAt, "identity": id, "sources": []quota.Source{source}}}})
+	source := quota.Source{ID: "claude:" + id, Vendor: quota.Claude, Name: "Claude " + account.MainName, Status: quota.StatusOK, FetchedAt: now.Add(-5 * time.Minute), Windows: []quota.Window{{Used: 40, Duration: quota.Week, ResetsAt: now.Add(3 * 24 * time.Hour)}}}
+	raw, err := json.Marshal(map[string]any{"version": 2, "entries": map[string]any{"claude:" + account.MainName: map[string]any{"at": source.FetchedAt, "identity": id, "sources": []quota.Source{source}}}})
 	if err != nil {
 		t.Fatal(err)
 	}

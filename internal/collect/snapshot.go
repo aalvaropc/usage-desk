@@ -26,7 +26,7 @@ func (c Collector) Snapshot() (sources []quota.Source, refresh, ok bool) {
 		case e.reusable(now):
 			current = append([]quota.Source(nil), e.Sources...)
 			for i := range current {
-				current[i].Credits = unexpiredCredits(current[i].Credits, now)
+				current[i].Credits = current[i].ActiveCredits(now)
 			}
 		default:
 			exe, err := c.Locate(info.Binary)

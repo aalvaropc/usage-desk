@@ -111,13 +111,13 @@ func (l *lab) collect() map[string]quota.Source {
 func TestCollectReadsEverySource(t *testing.T) {
 	l := newLab(t)
 	got := l.collect()
-	for _, name := range []string{"Claude principal", "Codex", "Antigravity Gemini"} {
+	for _, name := range []string{"Claude " + account.MainName, "Codex", "Antigravity Gemini"} {
 		if s, ok := got[name]; !ok || !s.Live() || s.FetchedAt.IsZero() {
 			t.Errorf("%s = %+v", name, s)
 		}
 	}
-	if got["Claude principal"].Plan != "Max" {
-		t.Errorf("plan = %q", got["Claude principal"].Plan)
+	if got["Claude "+account.MainName].Plan != "Max" {
+		t.Errorf("plan = %q", got["Claude "+account.MainName].Plan)
 	}
 	if _, err := os.Stat(filepath.Join(l.home, "consumed")); err == nil {
 		t.Error("reset credits must never be consumed")
@@ -131,8 +131,8 @@ func TestOneFailureDoesNotHideOthers(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := l.collect()
-	if !got["Claude principal"].Live() {
-		t.Errorf("claude = %+v", got["Claude principal"])
+	if !got["Claude "+account.MainName].Live() {
+		t.Errorf("claude = %+v", got["Claude "+account.MainName])
 	}
 	if s := got["Codex"]; s.Status != quota.StatusError || s.Message == "" {
 		t.Errorf("codex = %+v", s)
@@ -258,7 +258,7 @@ func TestMissingSessionNeverLooksLikeZeroUsage(t *testing.T) {
 	l.collect()
 	l.script("claude", `printf '%s' '{"num_turns":0,"local_command":"usage","result":"Usage: 0 input, 0 output"}'`)
 	l.options.Fresh = true
-	if s := l.collect()["Claude principal"]; s.Status != quota.StatusNoSession || len(s.Windows) != 0 {
+	if s := l.collect()["Claude "+account.MainName]; s.Status != quota.StatusNoSession || len(s.Windows) != 0 {
 		t.Fatalf("source = %+v", s)
 	}
 }
@@ -273,7 +273,7 @@ func TestCommandTreatedAsPromptIsBlockedUntilBinaryChanges(t *testing.T) {
 		t.Fatalf("calls = %d, want 1", n)
 	}
 	l.script("claude", claudeOK)
-	if s := l.collect()["Claude principal"]; !s.Live() {
+	if s := l.collect()["Claude "+account.MainName]; !s.Live() {
 		t.Fatalf("source = %+v", s)
 	}
 }
@@ -309,7 +309,7 @@ func TestSecondAccountUsesItsOwnFolder(t *testing.T) {
 printf '{"num_turns":0,"local_command":"usage","result":"Current week (all models): %s%% used"}' "$u"`)
 	l.options.Fresh = true
 	got := l.collect()
-	for name, want := range map[string]float64{"Claude principal": 11, "Claude otra": 77} {
+	for name, want := range map[string]float64{"Claude " + account.MainName: 11, "Claude otra": 77} {
 		if w, _ := got[name].Longest(); w.Used != want {
 			t.Errorf("%s = %v, want %v", name, w.Used, want)
 		}
@@ -385,11 +385,11 @@ func TestRetryClearsBlocksAndPauses(t *testing.T) {
 	l.script("claude", `if [ -e "$HOME/fixed" ]; then `+claudeOK+`; else printf '%s' '{"num_turns":1,"result":"hi"}'; fi`)
 	l.collect()
 	l.write(filepath.Join(l.home, "fixed"), "", 0o600)
-	if s := l.collect()["Claude principal"]; s.Live() || !strings.Contains(s.Message, "usage doctor --retry") {
+	if s := l.collect()["Claude "+account.MainName]; s.Live() || !strings.Contains(s.Message, "usage doctor --retry") {
 		t.Fatalf("blocked = %+v", s)
 	}
 	l.options.Retry = true
-	if s := l.collect()["Claude principal"]; !s.Live() {
+	if s := l.collect()["Claude "+account.MainName]; !s.Live() {
 		t.Fatalf("retried = %+v", s)
 	}
 }
@@ -397,7 +397,7 @@ func TestRetryClearsBlocksAndPauses(t *testing.T) {
 func TestAnswerSurvivesAChildThatKeepsTheOutputOpen(t *testing.T) {
 	l := newLab(t)
 	l.script("claude", "sleep 3 &\n"+claudeOK)
-	if s := l.collect()["Claude principal"]; !s.Live() {
+	if s := l.collect()["Claude "+account.MainName]; !s.Live() {
 		t.Fatalf("source = %+v", s)
 	}
 }
@@ -407,7 +407,7 @@ func TestFormatChangeShowsOldDataInsteadOfSignedOut(t *testing.T) {
 	l.collect()
 	l.script("claude", `printf '%s' '{"num_turns":0,"local_command":"usage","result":"Current session: lots used"}'`)
 	l.options.Fresh = true
-	if s := l.collect()["Claude principal"]; !s.Stale || len(s.Windows) != 2 {
+	if s := l.collect()["Claude "+account.MainName]; !s.Stale || len(s.Windows) != 2 {
 		t.Fatalf("source = %+v", s)
 	}
 }

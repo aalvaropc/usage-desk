@@ -212,12 +212,12 @@ func newSourceDTO(s quota.Source, now time.Time) sourceDTO {
 		Models: convert(s.Models, same),
 		Windows: convert(s.Windows, func(w quota.Window) windowDTO {
 			d := newWindowDTO(w, now)
-			if s.Stale {
+			if s.Stale || s.BlockedWindow(w, now) {
 				d.Pace, d.Outlook = nil, quota.OutlookUnknown
 			}
 			return d
 		}),
-		Credits: convert(s.Credits, func(c quota.Credit) creditDTO { return creditDTO{c.ExpiresAt} }),
+		Credits: convert(s.ActiveCredits(now), func(c quota.Credit) creditDTO { return creditDTO{c.ExpiresAt} }),
 	}
 }
 

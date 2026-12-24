@@ -103,7 +103,8 @@ func (p locale) until(d time.Duration) string {
 	case minutes < minutesInDay:
 		return p.format("en %d h %d min", minutes/minutesInHour, minutes%minutesInHour)
 	}
-	return p.format("en %d d %d h", minutes/minutesInDay, minutes/minutesInHour%hoursInDay)
+	hours := int(d.Round(time.Hour).Hours())
+	return p.format("en %d d %d h", hours/hoursInDay, hours%hoursInDay)
 }
 
 func remaining(left float64) string {

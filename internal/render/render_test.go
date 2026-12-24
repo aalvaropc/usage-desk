@@ -165,9 +165,9 @@ func TestLimitsTellAlmostNothingFromNothing(t *testing.T) {
 
 func TestLimitsDescribeFreeResets(t *testing.T) {
 	cases := map[string][]quota.Credit{
-		"+ 2 reinicios gratis, el primero vence el 12 dic": codexSource().Credits,
-		"+ 1 reinicio gratis, vence el 12 dic":             codexSource().Credits[:1],
-		"+ 1 reinicio gratis":                              {{}},
+		"+ 2 reinicios gratis, el primero vence sáb 12 dic 16:42": codexSource().Credits,
+		"+ 1 reinicio gratis, vence sáb 12 dic 16:42":             codexSource().Credits[:1],
+		"+ 1 reinicio gratis":                                     {{}},
 	}
 	for want, credits := range cases {
 		s := codexSource()
@@ -176,6 +176,13 @@ func TestLimitsDescribeFreeResets(t *testing.T) {
 			t.Errorf("credits = %q, want %q", l, want)
 		}
 	}
+	s := codexSource()
+	s.Credits = codexSource().Credits[:1]
+	var b bytes.Buffer
+	if err := (Text{}).Limits(&b, report.NewLimits([]quota.Source{s}, now)); err != nil {
+		t.Fatal(err)
+	}
+	lineWith(t, b.String(), "+ 1 free reset, expires Sat 12 Dec 16:42")
 }
 
 func TestLimitsColorFollowsWhatIsLeft(t *testing.T) {
@@ -392,4 +399,93 @@ func TestRefreshingSnapshotNeverRecommendsStaleQuota(t *testing.T) {
 	if !dto.Refreshing || len(dto.Ranking) != 0 || len(dto.Suggestions) != 0 || dto.Sources[0].Windows[0].Pace != nil {
 		t.Fatal(b.String())
 	}
+}
+
+func TestAvoidIncludesActiveFreeResetCreditsAndOmitsExpired(t *testing.T) {
+	s := codexSource()
+	s.Windows = []quota.Window{
+		{Used: 32, ResetsAt: now.Add(2 * time.Hour), Duration: quota.FiveHours},
+		{Used: 100, ResetsAt: now.Add(61 * time.Hour), Duration: quota.Week},
+	}
+	s.Credits = []quota.Credit{
+		{ExpiresAt: now.Add(-time.Hour)},
+		{ExpiresAt: time.Date(2026, 12, 26, 0, 13, 0, 0, lima)},
+	}
+	out := limits(t, Style{}, s)
+	lineWith(t, out, "EVITA", "Codex", "1 reinicio gratis, vence sáb 26 dic 00:13")
+	lineWith(t, out, "+ 1 reinicio gratis, vence sáb 26 dic 00:13")
+	var b bytes.Buffer
+	if err := (JSON{}).Limits(&b, report.NewLimits([]quota.Source{s}, now)); err != nil {
+		t.Fatal(err)
+	}
+	var dto limitsDTO
+	if err := json.Unmarshal(b.Bytes(), &dto); err != nil {
+		t.Fatal(err)
+	}
+	if len(dto.Sources[0].Credits) != 1 || !dto.Sources[0].Credits[0].ExpiresAt.Equal(s.Credits[1].ExpiresAt) {
+		t.Fatalf("credits = %+v", dto.Sources[0].Credits)
+	}
+}
+
+func TestExhaustedWeeklySuppressesPaceOnBlockedWindows(t *testing.T) {
+	s := codexSource()
+	s.Windows = []quota.Window{
+		{Used: 32, ResetsAt: now.Add(2 * time.Hour), Duration: quota.FiveHours},
+		{Used: 100, ResetsAt: now.Add(61 * time.Hour), Duration: quota.Week},
+	}
+	out := limits(t, Style{Details: true}, s)
+	for _, label := range []string{"  5 horas ", "  Semana "} {
+		l := lineWith(t, out, label)
+		if !strings.HasSuffix(strings.TrimSpace(l), noValue) {
+			t.Errorf("%s should hide pace: %q", label, l)
+		}
+	}
+	var b bytes.Buffer
+	if err := (JSON{}).Limits(&b, report.NewLimits([]quota.Source{s}, now)); err != nil {
+		t.Fatal(err)
+	}
+	var dto limitsDTO
+	if err := json.Unmarshal(b.Bytes(), &dto); err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range dto.Sources[0].Windows {
+		if w.Pace != nil || w.Outlook != quota.OutlookUnknown {
+			t.Errorf("window %s = pace %v outlook %q, want hidden", w.Key, w.Pace, w.Outlook)
+		}
+	}
+
+	shortOnly := codexSource()
+	shortOnly.Windows = []quota.Window{
+		{Used: 100, ResetsAt: now.Add(2 * time.Hour), Duration: quota.FiveHours},
+		{Used: 30, ResetsAt: now.Add(84 * time.Hour), Duration: quota.Week},
+	}
+	lineWith(t, limits(t, Style{}, shortOnly), "  Semana ", "alcanza")
+}
+
+func TestUntilRoundsHoursForLongDurations(t *testing.T) {
+	p := locale{language: i18n.Spanish}
+	cases := []struct {
+		d    time.Duration
+		want string
+	}{
+		{4*24*time.Hour + 22*time.Hour + 55*time.Minute, "en 4 d 23 h"},
+		{24*time.Hour + 16*time.Hour + 57*time.Minute, "en 1 d 17 h"},
+		{2*24*time.Hour + 13*time.Hour + 15*time.Minute, "en 2 d 13 h"},
+	}
+	for _, tc := range cases {
+		if got := p.until(tc.d); got != tc.want {
+			t.Errorf("until(%v) = %q, want %q", tc.d, got, tc.want)
+		}
+	}
+}
+
+func TestComfortableShortWindowShowsAvailableWhenFreshAndLowWhenStale(t *testing.T) {
+	s := claudeSource()
+	s.Windows = []quota.Window{
+		{Used: 78, ResetsAt: now.Add(45 * time.Minute), Duration: quota.FiveHours},
+		{Used: 28, ResetsAt: now.Add(119 * time.Hour), Duration: quota.Week},
+	}
+	lineWith(t, limits(t, Style{}, s), "CLAUDE principal · Max", "disponible")
+	s.Stale, s.Message = true, "falló"
+	lineWith(t, limits(t, Style{}, s), "CLAUDE principal · Max", "poco margen")
 }

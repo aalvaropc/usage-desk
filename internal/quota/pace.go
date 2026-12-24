@@ -18,7 +18,7 @@ const (
 )
 
 func (w Window) Pace(now time.Time) (float64, bool) {
-	if w.ResetsAt.IsZero() || w.Duration <= 0 {
+	if w.Left() <= 0 || w.ResetsAt.IsZero() || w.Duration <= 0 {
 		return 0, false
 	}
 	elapsed := 1 - w.remainingShare(now)
