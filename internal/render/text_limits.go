@@ -89,7 +89,11 @@ func (p *page) summary(r report.Limits) {
 		p.tag(p.tr("EN RESERVA"), cyan, text)
 	}
 	for _, s := range r.Summary.Avoid {
-		p.tag(p.tr("EVITA"), red, clean(s.Name)+": "+p.tightestText(s)+p.renewal(s, r.At))
+		line := clean(s.Name) + ": " + p.tightestText(s) + p.renewal(s, r.At)
+		if credits := s.ActiveCredits(r.At); len(credits) > 0 {
+			line += " (" + p.creditText(credits, r.At) + ")"
+		}
+		p.tag(p.tr("EVITA"), red, line)
 	}
 	for _, m := range r.Summary.Models {
 		p.tag(p.tr("OJO"), yellow, p.format("%s en %s: %s", clean(m.Window.Model), clean(m.Source.Name), p.leftText(m.Window)))
@@ -108,16 +112,19 @@ func (p *page) source(s quota.Source, now time.Time) {
 		}
 		return
 	}
-	state := s.State()
+	state := s.StateAt(now)
+	if s.Stale {
+		state = s.State()
+	}
 	p.line(p.style.paint(bold, cell(heading(s), headWidth)), p.style.paint(stateColor(state), "● "+p.tr(stateNames[state])))
 	if s.Stale {
 		p.line(p.style.paint(yellow, p.format("  dato de %s: %s", p.ago(now.Sub(s.FetchedAt)), clean(p.sourceMessage(s)))))
 	}
 	for _, w := range byDuration(s.Windows) {
-		p.window(s.Vendor, w, now, !s.Stale)
+		p.window(s.Vendor, w, now, !s.Stale && !s.BlockedWindow(w, now))
 	}
-	if len(s.Credits) > 0 {
-		p.line(p.style.paint(cyan, "  + "+p.creditText(s.Credits, now)))
+	if credits := s.ActiveCredits(now); len(credits) > 0 {
+		p.line(p.style.paint(cyan, "  + "+p.creditText(credits, now)))
 	}
 	if p.style.Details && len(s.Models) > 0 {
 		p.line(p.style.paint(dim, "  "+clean(strings.Join(s.Models, ", "))))
@@ -248,15 +255,15 @@ func (p locale) openHint(s quota.Source) string {
 func (p locale) creditText(credits []quota.Credit, now time.Time) string {
 	first := credits[0].ExpiresAt
 	text := p.tr("1 reinicio gratis")
-	suffix := ", vence el %s"
+	suffix := ", vence %s"
 	if len(credits) > 1 {
 		text = p.format("%d reinicios gratis", len(credits))
-		suffix = ", el primero vence el %s"
+		suffix = ", el primero vence %s"
 	}
 	if first.IsZero() {
 		return text
 	}
-	return text + p.format(suffix, p.date(first.In(now.Location())))
+	return text + p.format(suffix, p.moment(first, now))
 }
 
 func byDuration(windows []quota.Window) []quota.Window {

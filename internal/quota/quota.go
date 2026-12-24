@@ -71,6 +71,56 @@ func (s Source) State() State {
 	return StateFor(w.Left())
 }
 
+func (s Source) StateAt(now time.Time) State {
+	longest, ok := s.Longest()
+	if !ok {
+		return StateUnknown
+	}
+	state := StateUnknown
+	for _, w := range s.Windows {
+		if w.Model != "" {
+			continue
+		}
+		st := StateFor(w.Left())
+		if st == StateLow && longest.Duration > w.Duration && !w.Expired(now) && w.Outlook(now) == OutlookEnough {
+			st = StateAvailable
+		}
+		state = max(state, st)
+	}
+	return state
+}
+
+func (s Source) BlockedWindow(w Window, now time.Time) bool {
+	if w.Left() <= 0 {
+		return true
+	}
+	for _, other := range s.Windows {
+		if other.Model != "" || other.Left() > 0 || other.Expired(now) {
+			continue
+		}
+		if !other.ResetsAt.IsZero() && !w.ResetsAt.IsZero() {
+			if !other.ResetsAt.Before(w.ResetsAt) {
+				return true
+			}
+			continue
+		}
+		if other.Duration > 0 && w.Duration > 0 && other.Duration >= w.Duration {
+			return true
+		}
+	}
+	return false
+}
+
+func (s Source) ActiveCredits(now time.Time) []Credit {
+	var out []Credit
+	for _, c := range s.Credits {
+		if c.ExpiresAt.IsZero() || c.ExpiresAt.After(now) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 func (s Source) pick(better func(candidate, best Window) bool) (Window, bool) {
 	var best Window
 	found := false

@@ -136,18 +136,8 @@ func (e entry) stale(cause error, now time.Time) []quota.Source {
 		}
 		s.Windows, s.Stale, s.Message = alive, true, cause.Error()
 		s.MessageES = i18n.Message(cause, i18n.Spanish)
-		s.Credits = unexpiredCredits(s.Credits, now)
+		s.Credits = s.ActiveCredits(now)
 		out = append(out, s)
-	}
-	return out
-}
-
-func unexpiredCredits(credits []quota.Credit, now time.Time) []quota.Credit {
-	var out []quota.Credit
-	for _, credit := range credits {
-		if credit.ExpiresAt.IsZero() || credit.ExpiresAt.After(now) {
-			out = append(out, credit)
-		}
 	}
 	return out
 }

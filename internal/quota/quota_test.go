@@ -175,3 +175,124 @@ func TestSourceWithoutGeneralWindowsIsNotAvailable(t *testing.T) {
 		t.Fatalf("summary = %+v", sum)
 	}
 }
+
+func TestExhaustedWindowHasNoPaceOrOutlook(t *testing.T) {
+	for _, elapsed := range []float64{0.05, 0.64, 0.95, 1.0} {
+		reset := now.Add(time.Duration(float64(Week) * (1 - elapsed)))
+		w := Window{Used: 100, ResetsAt: reset, Duration: Week}
+		if pace, ok := w.Pace(now); ok {
+			t.Errorf("elapsed %.2f: pace = %v, want hidden", elapsed, pace)
+		}
+		if got := w.Outlook(now); got != OutlookUnknown {
+			t.Errorf("elapsed %.2f: outlook = %q, want unknown", elapsed, got)
+		}
+	}
+}
+
+func TestBlockedWindow(t *testing.T) {
+	weekReset := now.Add(48 * time.Hour)
+	fiveReset := now.Add(2 * time.Hour)
+	five := Window{Used: 32, ResetsAt: fiveReset, Duration: FiveHours}
+	week := Window{Used: 100, ResetsAt: weekReset, Duration: Week}
+	model := Window{Model: "Fable", Used: 20, ResetsAt: weekReset, Duration: Week}
+	s := Source{Windows: []Window{five, week, model}}
+	if !s.BlockedWindow(five, now) {
+		t.Error("exhausted weekly window must block shorter 5h window")
+	}
+	if !s.BlockedWindow(model, now) {
+		t.Error("exhausted weekly window must block model window resetting at the same time")
+	}
+	if !s.BlockedWindow(week, now) {
+		t.Error("exhausted window must block itself")
+	}
+
+	fiveOnly := Source{Windows: []Window{
+		{Used: 100, ResetsAt: fiveReset, Duration: FiveHours},
+		{Used: 30, ResetsAt: weekReset, Duration: Week},
+	}}
+	if fiveOnly.BlockedWindow(fiveOnly.Windows[1], now) {
+		t.Error("exhausted 5h window must not block weekly window resetting later")
+	}
+
+	undated := Source{Windows: []Window{
+		{Used: 100, Duration: Week},
+		{Used: 30, Duration: FiveHours},
+	}}
+	if !undated.BlockedWindow(undated.Windows[1], now) {
+		t.Error("undated exhausted weekly window must block shorter 5h window")
+	}
+	undatedShort := Source{Windows: []Window{
+		{Used: 100, Duration: FiveHours},
+		{Used: 30, Duration: Week},
+	}}
+	if undatedShort.BlockedWindow(undatedShort.Windows[1], now) {
+		t.Error("undated exhausted 5h window must not block longer weekly window")
+	}
+}
+
+func TestStateAtAccountsForComfortableShortWindow(t *testing.T) {
+	cases := []struct {
+		name string
+		s    Source
+		want State
+	}{
+		{
+			name: "short low but enough pace",
+			s: Source{Windows: []Window{
+				{Used: 78, ResetsAt: now.Add(45 * time.Minute), Duration: FiveHours},
+				{Used: 28, ResetsAt: now.Add(119 * time.Hour), Duration: Week},
+			}},
+			want: StateAvailable,
+		},
+		{
+			name: "short low and fast pace",
+			s: Source{Windows: []Window{
+				{Used: 78, ResetsAt: now.Add(3 * time.Hour), Duration: FiveHours},
+				{Used: 28, ResetsAt: now.Add(119 * time.Hour), Duration: Week},
+			}},
+			want: StateLow,
+		},
+		{
+			name: "short low without reset",
+			s: Source{Windows: []Window{
+				{Used: 78, Duration: FiveHours},
+				{Used: 28, ResetsAt: now.Add(119 * time.Hour), Duration: Week},
+			}},
+			want: StateLow,
+		},
+		{
+			name: "short critical stays critical",
+			s: Source{Windows: []Window{
+				{Used: 92, ResetsAt: now.Add(15 * time.Minute), Duration: FiveHours},
+				{Used: 28, ResetsAt: now.Add(119 * time.Hour), Duration: Week},
+			}},
+			want: StateCritical,
+		},
+		{
+			name: "weekly low stays low",
+			s: Source{Windows: []Window{
+				{Used: 10, ResetsAt: now.Add(4 * time.Hour), Duration: FiveHours},
+				{Used: 86, ResetsAt: now.Add(20 * time.Hour), Duration: Week},
+			}},
+			want: StateLow,
+		},
+	}
+	for _, tc := range cases {
+		if got := tc.s.StateAt(now); got != tc.want {
+			t.Errorf("%s: StateAt = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestActiveCreditsFiltersExpired(t *testing.T) {
+	s := Source{Credits: []Credit{
+		{ExpiresAt: now.Add(-time.Minute)},
+		{ExpiresAt: now},
+		{ExpiresAt: now.Add(time.Hour)},
+		{},
+	}}
+	got := s.ActiveCredits(now)
+	if len(got) != 2 || !got[0].ExpiresAt.Equal(now.Add(time.Hour)) || !got[1].ExpiresAt.IsZero() {
+		t.Fatalf("ActiveCredits = %+v", got)
+	}
+}

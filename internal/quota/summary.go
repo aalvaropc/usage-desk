@@ -33,7 +33,7 @@ func Summarize(sources []Source, now time.Time) Summary {
 		if !s.Live() {
 			continue
 		}
-		if s.State() >= StateCritical {
+		if s.StateAt(now) >= StateCritical {
 			out.Avoid = append(out.Avoid, s)
 		} else if w, ok := s.Longest(); ok {
 			out.Ranking = append(out.Ranking, advise(s, w, now))
@@ -51,7 +51,7 @@ func Summarize(sources []Source, now time.Time) Summary {
 			}
 			return 1
 		}
-		return compareAdvice(a, b)
+		return compareAdvice(a, b, now)
 	})
 	out.Suggestions = suggestions(sources, out.Ranking, now)
 	return out
@@ -66,14 +66,14 @@ func advise(s Source, w Window, now time.Time) Advice {
 	}
 }
 
-func compareAdvice(a, b Advice) int {
+func compareAdvice(a, b Advice, now time.Time) int {
 	if a.Expiring != b.Expiring {
 		if a.Expiring {
 			return -1
 		}
 		return 1
 	}
-	if c := cmp.Compare(a.Source.State(), b.Source.State()); c != 0 {
+	if c := cmp.Compare(a.Source.StateAt(now), b.Source.StateAt(now)); c != 0 {
 		return c
 	}
 	return cmp.Compare(b.Score, a.Score)
